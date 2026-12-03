@@ -43,18 +43,24 @@ export default function WelcomePageIntro({onEnter, entering}) {
 
       <figure className="ar-landing-poster">
         {poster ? (
-          <button key={poster} className="ar-poster-open" type="button" ref={posterTrigger}
-            aria-label="Ingrandisci la locandina della rassegna" aria-haspopup="dialog" aria-controls="ar-poster-preview"
-            onClick={() => preview.current?.showModal()}>
-            <img src={poster} alt="Locandina della rassegna teatrale di Artenauta" fetchPriority="high"
-              onError={() => setPoster('')} />
-            <span className="ar-poster-action" aria-hidden="true"><Maximize2 size={16}/> <span>Ingrandisci</span></span>
-          </button>
+          <div key={poster} className="ar-poster-open">
+            <button type="button" className="ar-poster-entry" disabled={entering}
+              aria-label="Entra nella biglietteria dalla locandina" onClick={onEnter}>
+              <img src={poster} alt="Locandina della rassegna teatrale di Artenauta" fetchPriority="high"
+                onError={() => setPoster('')} />
+            </button>
+            <button type="button" className="ar-poster-action" ref={posterTrigger} disabled={entering}
+              aria-label="Ingrandisci la locandina della rassegna" aria-haspopup="dialog" aria-controls="ar-poster-preview"
+              onClick={() => preview.current?.showModal()}>
+              <Maximize2 size={16} aria-hidden="true"/> <span>Ingrandisci</span>
+            </button>
+          </div>
         ) : (
-          <div className="ar-landing-placeholder">
+          <button type="button" className="ar-landing-placeholder" disabled={entering}
+            aria-label="Entra nella biglietteria dalla locandina" onClick={onEnter}>
             <span>Teatro Comunale Diana</span>
             <strong>{year}</strong>
-          </div>
+          </button>
         )}
       </figure>
 

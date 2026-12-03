@@ -11,7 +11,7 @@ import '../admin-simple.css';
 import ShowReminderPanel from '../components/ShowReminderPanel';
 import ManualSmsPanel from '../components/ManualSmsPanel';
 import CashAttendancePanel from '../components/CashAttendancePanel';
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { watchRows, saveShow, addBooking, deleteBooking, removeSeat, setSeatPayment, invoke } from "../lib/backend";
 import SeatTariffPicker from "../components/SeatTariffPicker";
 import {hasReductions, reducedSeatPrice, reductionTopUp, selectedTariffs} from "../lib/tariffs";
@@ -290,6 +290,25 @@ function getPaymentLabel(booking) {
   return booking.displayPaid ? "Pagato" : "Non pagato";
 }
 
+function BookingDialog({label, onDismiss, children}) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    const previouslyFocused = document.activeElement;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+      previouslyFocused?.focus?.({preventScroll:true});
+    };
+  }, []);
+
+  return <dialog ref={ref} className="sa-booking-dialog" aria-label={label}
+    onCancel={event => {event.preventDefault();onDismiss();}}
+    onClick={event => {if (event.target === event.currentTarget) onDismiss();}}>
+    {children}
+  </dialog>;
+}
+
 function SeatStatusEditor({ booking, onSaved }) {
   const currentStatus = booking.displayAccredito ? "credit" : booking.displayStatus;
   const [status, setStatus] = useState(currentStatus);
@@ -512,17 +531,17 @@ export default function AdminPage() {
   const [removeBookingModal, setRemoveBookingModal] = useState(null);
   const [removingBooking, setRemovingBooking] = useState(false);
   useEffect(() => {
-    if (!seatBookingModal && !removeBookingModal && !reopenModal) return;
+    if (!reopenModal) return;
     const previous=document.activeElement;
     const dialogs=document.querySelectorAll('[data-admin-dialog]');
     const dialog=dialogs[dialogs.length-1];
     if(!dialog)return;
     const focusable=()=>[...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]')].filter(el=>el.getClientRects().length);
     focusable()[0]?.focus();
-    const keydown=e=>{if(e.key==='Escape'){setSeatBookingModal(null);setRemoveBookingModal(null);setReopenModal(false);}if(e.key==='Tab'){const items=focusable(),first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};
+    const keydown=e=>{if(e.key==='Escape')setReopenModal(false);if(e.key==='Tab'){const items=focusable(),first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};
     dialog.addEventListener('keydown',keydown);
-    return()=>{dialog.removeEventListener('keydown',keydown);previous?.focus?.();};
-  }, [seatBookingModal,removeBookingModal,reopenModal]);
+    return()=>{dialog.removeEventListener('keydown',keydown);previous?.focus?.({preventScroll:true});};
+  }, [reopenModal]);
   const [onlineLimitDraft, setOnlineLimitDraft] = useState('');
   const [savingOnlineLimit, setSavingOnlineLimit] = useState(false);
 
@@ -984,10 +1003,7 @@ const paymentsCollectionLabel = useMemo(() => {
 
     if (booking?.subscriberId) { setActiveTab("subscribers"); return; }
     if (booking) {
-      setSeatDrafts([]);
-      setForm((prev) => ({ ...prev, seats: "" }));
       setMessage("");
-
       setSeatBookingModal({ ...booking, selectedSeat: seatId });
       return;
     }
@@ -1970,13 +1986,9 @@ const paymentsCollectionLabel = useMemo(() => {
   </>
 ) : null}
         {seatBookingModal ? (
-          <div data-admin-dialog role="dialog" aria-modal="true" aria-label="Dettagli prenotazione" className="fixed inset-0 z-[95] flex items-end justify-center bg-black/50 p-0 sm:p-3 md:items-center md:p-6">
-            <div className="flex max-h-[88dvh] w-full max-w-sm flex-col overflow-hidden rounded-t-[24px] border border-neutral-200 bg-white text-neutral-950 shadow-[0_20px_80px_rgba(0,0,0,0.45)] sm:max-h-[82dvh] sm:max-w-md sm:rounded-[24px]">
+          <BookingDialog label="Dettagli prenotazione" onDismiss={() => setSeatBookingModal(null)}>
+            <div className="sa-booking-dialog-content">
               <div className="shrink-0 border-b border-neutral-200 bg-gradient-to-r from-white via-amber-300/10 to-red-500/10 px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4 sm:pt-4">
-                <div className="mb-2 flex justify-center sm:hidden">
-                  <span className="h-1 w-12 rounded-full bg-neutral-300" />
-                </div>
-
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <div className="text-[9px] font-extrabold uppercase tracking-[0.22em] text-red-600">
@@ -1989,15 +2001,16 @@ const paymentsCollectionLabel = useMemo(() => {
 
                   <button
                     type="button"
-                    onClick={() => { setSeatBookingModal(null); }}
-                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-neutral-950"
+                    onClick={() => setSeatBookingModal(null)}
+                    aria-label="Chiudi dettaglio posto"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-neutral-200 bg-white text-neutral-950"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-4 sm:py-4">
+              <div className="sa-booking-dialog-scroll">
                 <div className="space-y-2.5">
                   <div className="grid grid-cols-1 gap-2">
                     <div className="rounded-2xl border border-neutral-200 bg-white p-3">
@@ -2037,11 +2050,11 @@ const paymentsCollectionLabel = useMemo(() => {
                     </div>
                   </div>
                   <p className="break-all text-xs">Codice prenotazione <strong>{seatBookingModal.id}</strong></p>
-                  <ReductionCheck key={seatBookingModal.id + ":" + seatBookingModal.selectedSeat}
+                  <ReductionCheck key={"reduction:" + seatBookingModal.id + ":" + seatBookingModal.selectedSeat}
                     booking={showBookings.find(booking=>booking.id===seatBookingModal.id)}
                     seat={seatBookingModal.selectedSeat} onSaved={applyReductionVerification} />
                   <SeatStatusEditor
-                    key={seatBookingModal.id + ':' + seatBookingModal.selectedSeat}
+                    key={'payment:' + seatBookingModal.id + ':' + seatBookingModal.selectedSeat}
                     booking={seatBookingModal}
                     onSaved={(status) => {
                       setSeatBookingModal(null);
@@ -2065,12 +2078,12 @@ const paymentsCollectionLabel = useMemo(() => {
                 </div>
               </div>
             </div>
-          </div>
+          </BookingDialog>
         ) : null}
 
         {removeBookingModal ? (
-          <div data-admin-dialog role="dialog" aria-modal="true" aria-label="Conferma rimozione posto" className="fixed inset-0 z-[96] flex items-end justify-center bg-black/50 p-0 sm:p-3 md:items-center md:p-6">
-            <div className="w-full max-w-md rounded-t-[30px] border border-red-200 bg-white p-4 text-neutral-950 shadow-[0_20px_80px_rgba(0,0,0,0.5)] sm:rounded-[30px] sm:p-6">
+          <BookingDialog label="Conferma rimozione posto" onDismiss={() => {if(!removingBooking)setRemoveBookingModal(null);}}>
+            <div className="sa-booking-dialog-scroll sa-booking-removal">
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50 text-red-300">
                 <Trash2 className="h-6 w-6" />
               </div>
@@ -2116,7 +2129,7 @@ const paymentsCollectionLabel = useMemo(() => {
                 </button>
               </div>
             </div>
-          </div>
+          </BookingDialog>
         ) : null}
         {reopenModal ? (
           <div data-admin-dialog role="dialog" aria-modal="true" aria-label="Riapri prenotazioni" className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">

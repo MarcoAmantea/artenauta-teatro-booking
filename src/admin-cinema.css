@@ -329,3 +329,47 @@
 .sa-admin .sa-spectator-payment[data-payment=online] { color: #a1e7f2; background: #17343c; }
 .sa-admin .sa-spectator-payment[data-payment=boxoffice] { color: #a2edbf; background: #1c3928; }
 .sa-admin .sa-spectator-payment[data-payment=accredito] { color: #ffc0e4; background: #3a2032; }
+
+
+html:has(.sa-booking-dialog[open]) { overflow:hidden; }
+.sa-booking-dialog {
+  position:fixed;
+  inset:auto 0 0;
+  box-sizing:border-box;
+  width:100%;
+  max-width:min(100%,520px);
+  max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));
+  margin:0 auto;
+  padding:0;
+  border:1px solid #55434b;
+  border-radius:18px 18px 0 0;
+  background:#181317;
+  color:#fff6ee;
+  overflow:hidden;
+}
+.sa-booking-dialog::backdrop { background:#0b070bd9; }
+.sa-booking-dialog-content {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  max-height:inherit;
+  min-width:0;
+}
+.sa-booking-dialog-scroll {
+  min-height:0;
+  max-height:inherit;
+  flex:1 1 auto;
+  padding:12px 16px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.sa-booking-removal { padding:18px 16px max(18px,env(safe-area-inset-bottom)); }
+@media (min-width:768px) {
+  .sa-booking-dialog {
+    inset:0;
+    height:fit-content;
+    margin:auto;
+    max-height:calc(100dvh - 48px);
+    border-radius:18px;
+  }
+}
