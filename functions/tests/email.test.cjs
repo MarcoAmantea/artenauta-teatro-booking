@@ -1,0 +1,69 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {deliverEmail}=require('../email.cjs');
+const {emailParams}=require('../email-payload.cjs');
+const {renderConfirmation}=require('../brevo.cjs');
+const {validateSettings}=require('../site-settings.cjs');
+test('booking sends three independent emails and only retries the failed recipient',async()=>{
+ const prior={...process.env}, oldFetch=global.fetch;
+ Object.assign(process.env,{ENABLE_EMAILS:'true',BREVO_API_KEY:'fixture',BREVO_SENDER_EMAIL:'sender@example.com',PUBLIC_SITE_ORIGIN:'https://diana.example'});
+ const configured={companyEmail:'company@example.com',boxOfficeEmail:'diana@example.com'};
+ const booking={paymentMethod:'cash',email:'guest@example.com',showTitle:'Prova',seats:['A1']};
+ const job={notifyAdmin:true,pending:true};
+ const jobRef={update:async patch=>Object.assign(job,patch)};
+ const db={collection:name=>({doc:()=>name==='emailJobs'?jobRef:{get:async()=>({exists:true,data:()=>name==='sitePrivate'?configured:booking})}}),
+   runTransaction:async fn=>fn({get:async()=>({data:()=>({...job})}),update:(_r,p)=>Object.assign(job,p)})};
+ const calls=[];
+ let fail=true;
+ global.fetch=async(_,options)=>{
+   const payload=JSON.parse(options.body);calls.push(payload);
+   return {ok:!fail||payload.to[0].email!==configured.boxOfficeEmail,status:429};
+ };
+ const run=()=>deliverEmail(db,'fixture',{managementLink:async()=>'https://example.com/manage'});
+ try {
+   await run();
+   assert.deepEqual(calls.map(x=>x.to[0].email).sort(),[configured.companyEmail,configured.boxOfficeEmail,booking.email].sort());
+   for (const {htmlContent} of calls) {
+     assert.ok(htmlContent.includes('src="https://diana.example/logo-compagnia.png"'));
+     assert.match(htmlContent,/alt="Artenauta Teatro"/);
+     assert.match(htmlContent,/Teatro Comunale Diana/);
+   }
+   assert.equal(job.customerSent,true);assert.equal(job.companySent,true);assert.equal(job.boxOfficeSent,undefined);assert.equal(job.pending,true);
+   assert.match(calls.find(x=>x.to[0].email===booking.email).htmlContent,/Codice prenotazione/);
+   fail=false;
+   await run(); await run();
+   assert.equal(calls.length,4);assert.equal(calls.at(-1).to[0].email,configured.boxOfficeEmail);
+   assert.equal(job.boxOfficeSent,true);assert.equal(job.pending,false);
+   Object.assign(job,{notifyAdmin:false,customerSent:false});
+   await run();assert.equal(calls.length,5);assert.equal(calls.at(-1).to[0].email,booking.email);
+ }finally{
+   global.fetch=oldFetch;
+   for(const key of ['ENABLE_EMAILS','BREVO_API_KEY','BREVO_SENDER_EMAIL','PUBLIC_SITE_ORIGIN']) if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];
+ }
+});
+test('settings validate generated images and distinct email addresses',()=>{
+ const settings={poster:'data:image/jpeg;base64,ABC=',companyEmail:'company@example.com',boxOfficeEmail:'diana@example.com'};
+ assert.deepEqual(validateSettings(settings),settings);
+ assert.throws(()=>validateSettings({...settings,poster:'https://example.com/fake'}));
+ assert.throws(()=>validateSettings({...settings,boxOfficeEmail:settings.companyEmail}));
+});
+
+test('paid Diana confirmations show the booking summary without a printable pass',()=>{
+ const managementUrl='https://diana.example/manageBooking?id=x&token=y';
+ const details={showTitle:'Teatro & musica <script>',showDateTime:'2027-01-15T19:30:00Z',seats:['C15','C16'],amountTotal:2400};
+ for(const source of ['admin_manual','stripe']){
+  const html=renderConfirmation(emailParams({...details,source,status:'paid'},'booking-id','customer','x@example.com',undefined,managementUrl));
+  assert.match(html,/Prenotazione confermata/);
+  assert.match(html,/Pagamento ricevuto/);
+  assert.match(html,/Vedi la prenotazione/);
+  assert.ok(html.includes('https://diana.example/manageBooking?id=x&amp;token=y'));
+  assert.match(html,/Teatro &amp; musica &lt;script&gt;/);
+  assert.doesNotMatch(html,/stampa|auditoriumTicket|{{/i);
+ }
+ for(const status of ['manual_paid','manual_unpaid']){
+  const params=emailParams({...details,source:'admin_manual',status,paymentMethod:'cash',amountTotal:2300},'booking-id','customer','x@example.com',undefined,managementUrl);
+  assert.match(params.importo_totale,/23,00/);
+  assert.equal(params.email_cta_label,'Gestisci la prenotazione');
+  if(status==='manual_paid')assert.match(params.email_intro,/ricevuto al botteghino/);
+ }
+});

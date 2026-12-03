@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artenauta Teatro</title>
+  <style>
+    @media (max-width:480px) {
+      .pad { padding-left:19px!important; padding-right:19px!important; }
+      .show-title { font-size:26px!important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background:#eee7e5;color:#2d1720;font-family:Arial,Helvetica,sans-serif;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{email_heading}} · {{show_title_plain}} · {{show_date_time}}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+    <tr><td align="center" style="padding:18px 8px;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;table-layout:fixed;background:#fff9f5;border:1px solid #e3c9c7;border-radius:12px;overflow:hidden;">
+        <tr><td align="center" bgcolor="#23111b" style="padding:19px 16px 17px;border-bottom:4px solid #a91637;">
+          {{#logo_url}}<img src="{{logo_url}}" width="154" height="97" alt="Artenauta Teatro" style="display:block;width:154px;height:auto;max-width:100%;margin:0 auto;border:0;color:#ffebe5;font-size:19px;">{{/logo_url}}
+          {{^logo_url}}<p style="font:400 28px Georgia,serif;color:#ffebe5;margin:0 0 9px;">Artenauta Teatro</p>{{/logo_url}}
+          <p style="margin:7px 0 0;color:#ffcec5;font-size:12px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;">{{venue}}</p>
+        </td></tr>
+        <tr><td class="pad" style="padding:21px 26px 14px;">
+          <p style="margin:0 0 7px;color:#861332;font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:.7px;text-transform:uppercase;">{{email_heading}}</p>
+          <h1 class="show-title" style="margin:0;font:700 31px/1.17 Georgia,serif;overflow-wrap:anywhere;word-break:break-word;">{{show_title_plain}}</h1>
+          <p style="margin:8px 0 0;font-size:15px;line-height:1.5;font-weight:bold;">{{show_date_time}}</p>
+          <p style="margin:6px 0 0;color:#62414c;font-size:13px;">{{email_eyebrow}}</p>
+        </td></tr>
+        <tr><td class="pad" style="padding:0 26px 15px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;background:#f7e7e5;border-left:4px solid #a91637;border-radius:4px;">
+            <tr><td style="padding:14px 15px;">
+              <p style="margin:0 0 5px;color:#7a2c41;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;">Posti · {{seats_count}}</p>
+              <p style="margin:0;font-size:18px;line-height:1.45;font-weight:bold;overflow-wrap:anywhere;word-break:break-word;white-space:pre-line;">{{seats}}</p>
+              <p style="margin:9px 0 0;font-size:14px;line-height:1.5;">{{metodo_pagamento}} · <strong>{{importo_totale}}</strong></p>
+            </td></tr>
+          </table>
+        </td></tr>
+        <tr><td class="pad" style="padding:0 26px 15px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;word-break:break-word;">
+          <p style="margin:0 0 5px;"><strong>{{first_name}} {{last_name}}</strong>{{#customer_email}}<br>{{customer_email}}{{/customer_email}}{{#phone}}<br>{{phone}}{{/phone}}</p>
+          <p style="margin:0;">{{email_intro}}</p>
+        </td></tr>
+        <tr><td class="pad" style="padding:0 26px 19px;">
+          {{#email_cta_url}}<table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr><td align="center" bgcolor="#861332" style="border-radius:7px;">
+              <a href="{{email_cta_url}}" style="display:block;padding:14px 12px;color:#fff9f5;font-weight:bold;font-size:15px;line-height:1.4;text-decoration:none;">{{email_cta_label}}</a>
+            </td></tr>
+          </table>{{/email_cta_url}}
+          <p style="margin:9px 0 0;color:#62414c;font-size:13px;line-height:1.5;">{{email_note}}</p>
+        </td></tr>
+        <tr><td class="pad" bgcolor="#f4e9e7" style="padding:15px 26px;font-size:12px;line-height:1.55;color:#573944;overflow-wrap:anywhere;word-break:break-word;">
+          <p style="margin:0 0 5px;">Codice prenotazione <strong>{{booking_id}}</strong></p>
+          <p style="margin:0;">{{address}}</p>
+          <p style="margin:3px 0 0;">Botteghino <a href="tel:+393287892486" style="color:#861332;">{{box_office_phone}}</a> · <a href="mailto:{{box_office_email}}" style="color:#861332;">Scrivi al teatro</a></p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

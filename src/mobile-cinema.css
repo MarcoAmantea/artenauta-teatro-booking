@@ -1,0 +1,191 @@
+/* Mobile layout based on the supplied cinema references. */
+.sa-replica-price {display:flex;flex-direction:column;align-items:end;gap:4px;flex-shrink:0;}
+.sa-replica-price small {margin:0;font-size:9px;color:#a0a0a0;}
+.sa-replica-price strong {font-size:15px;}
+.cinematic-public .sa-booking-heading {padding:22px 26px;background:#0b0b0b;border:0;border-bottom:1px solid #222;border-radius:0;}
+.sa-booking-topline {display:flex;align-items:center;justify-content:space-between;gap:20px;color:#d00026;text-transform:uppercase;font-size:12px;letter-spacing:2px;font-weight:700;}
+.sa-booking-topline button {display:grid;place-items:center;width:44px;height:44px;color:white;font-size:32px;font-weight:300;}
+.cinematic-public .sa-booking-heading h1 {font-size:clamp(26px,4vw,42px);margin:6px 0 14px;}
+.sa-booking-venue {font-size:13px;color:#aaa;}
+.sa-booking-session {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px;font-size:13px;}
+.sa-booking-session button {min-height:44px;text-decoration:underline;text-underline-offset:4px;white-space:nowrap;}
+.sa-booking-price {font-size:12px;color:#d00026;margin-top:3px;}
+.sa-mobile-selected {display:none;}
+@media(max-width:767px) {
+  .sa-nav {min-height:62px;}
+  .sa-programme {padding:26px 16px;}
+  .sa-section-heading .sa-eyebrow,.sa-hero-caption,.sa-bottom-note {display:none;}
+  .sa-section-heading h2 {font-size:26px;}
+  .sa-section-heading {gap:18px;}
+  .sa-calendar-heading>span {display:none;}
+  .sa-calendar-heading>p {font-size:15px;color:#aaa;font-weight:500;text-transform:none;}
+  .sa-tabs {margin:22px 0;gap:22px;}
+  .sa-tabs button {font-size:13px;}
+  .sa-hero {min-height:490px;padding:100px 20px 38px;}
+  .cinematic-public .sa-hero h1 {font-size:38px;}
+  .sa-hero-description {display:none;}
+  .sa-hero .sa-eyebrow {margin-bottom:14px;}
+  .sa-next-performance {margin-top:18px;}
+  .sa-next-performance .sa-meta {font-size:12px;}
+  .sa-hero-art {inset:0;}
+  .sa-hero::after {background:linear-gradient(0deg,#000 1%,#000c 45%,#0003);}
+  .sa-grouped-grid {gap:30px;}
+  .sa-repertoire-card,.sa-repertoire-card:only-child {display:grid;grid-template-columns:92px minmax(0,1fr);column-gap:18px;row-gap:0;border:0;border-bottom:1px solid #222;border-radius:0;background:#000;padding:0 0 28px;}
+  .sa-repertoire-card .sa-card-body {display:contents;}
+  .sa-repertoire-card .sa-card-art {grid-column:1;grid-row:1/5;width:92px;min-height:138px;height:138px;max-height:none;align-self:start;border-radius:3px;}
+  .sa-repertoire-card .sa-card-art>img {width:100%;height:138px;min-height:0;aspect-ratio:auto;object-fit:cover;}
+  .sa-repertoire-card .sa-card-art>.sa-poster-fallback {min-height:138px;font-size:13px;gap:12px;}
+  .sa-repertoire-card .sa-card-art>.sa-poster-fallback svg {width:26px;}
+  .sa-repertoire-card .sa-badge {display:none;}
+  .sa-repertoire-card .sa-genre {grid-column:2;grid-row:1;margin:3px 0 8px;font-size:9px;align-self:start;}
+  .sa-repertoire-card h3 {grid-column:2;grid-row:2;font-size:23px;letter-spacing:.5px;line-height:1.15;margin:0 0 12px;overflow-wrap:anywhere;align-self:start;}
+  .sa-repertoire-card .sa-location {grid-column:2;grid-row:3;margin:0;font-size:12px;align-self:start;line-height:1.6;}
+  .sa-repertoire-card .sa-replicas-heading {grid-column:1/-1;grid-row:5;margin:24px 0 14px;font-size:10px;letter-spacing:1px;}
+  .sa-repertoire-card .sa-replicas,.sa-repertoire-card:only-child .sa-replicas {grid-column:1/-1;grid-row:6;grid-template-columns:1fr;gap:12px;}
+  .sa-repertoire-card .sa-other-dates {grid-column:1/-1;}
+  .sa-replica {display:grid;grid-template-columns:1fr auto 18px;gap:10px 12px;border:1px solid #666;border-radius:8px;padding:14px 16px;min-height:100px;background:#101010;}
+  .sa-replica-day {grid-column:1/-1;grid-row:1;color:#c4c4c4;font-size:12px;font-weight:500;}
+  .sa-replica-day small {display:none;}
+  .sa-replica-time {grid-column:1;grid-row:2;text-align:left;font-size:25px;font-weight:700;line-height:1.1;}
+  .sa-replica-time small:empty {display:none;}
+  .sa-replica-price {grid-column:2;grid-row:2;flex-direction:row;align-items:baseline;gap:8px;}
+  .sa-replica-price strong {font-size:18px;color:#fff;}
+  .sa-replica-price small {font-size:9px;text-transform:uppercase;}
+  .sa-replica>svg {grid-column:3;grid-row:2;}
+  .cinematic-public:has(.booking-page)>.sa-nav {display:none;}
+  .cinematic-public .booking-page {padding:0 0 128px;}
+  .booking-layout {padding:0;}
+  .cinematic-public .sa-booking-heading {margin:0 0 12px;padding:16px 20px 18px;}
+  .sa-booking-topline {font-size:10px;letter-spacing:2px;}
+  .cinematic-public .sa-booking-heading h1 {font-size:27px;line-height:1.12;margin:4px 0 12px;letter-spacing:.2px;}
+  .sa-booking-venue {font-size:12px;}
+  .sa-booking-session {gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:12px;}
+  .sa-booking-session strong {font-weight:600;}
+  .sa-booking-session button {font-size:12px;}
+  .booking-map-panel {display:flex;flex-direction:column;margin-bottom:8px;}
+  .booking-map-panel>div:first-child {order:2;margin:12px 0 0;gap:6px;}
+  .booking-map-panel .seat-suggestions {display:none;}
+  .booking-map-panel>div:last-child {order:1;}
+  .seat-explorer {position:relative;border:0;border-radius:0;background:#0b0b0b;box-shadow:none;}
+  .seat-explorer-heading {padding:14px 20px 0;font-size:12px;letter-spacing:0;text-transform:none;color:#fff;}
+  .seat-explorer-heading>svg {display:none;}
+  .seat-viewport {margin-top:54px;}
+  .seat-canvas {padding:6px 16px 16px;}
+  .cinematic-public .cinema-seat-map>div:first-child>div {width:86%;padding:12px 0 18px;border-top:2px solid #ddd;box-shadow:0 -6px 20px -10px #fff;letter-spacing:3px;font-size:9px;}
+  .cinematic-public .cinema-seat-map button {border-radius:5px 5px 11px 11px;box-shadow:none;min-width:36px;min-height:36px;font-size:10px;}
+  .cinematic-public .cinema-seat-map [data-seat-status=available] {background:#242424;border-color:#888;}
+  .cinematic-public .cinema-seat-map [data-seat-status=selected] {background:#d00026;border-color:#d00026;box-shadow:0 0 12px #d0002620;}
+  .cinematic-public .cinema-seat-map [data-seat-status=reserved],.cinematic-public .cinema-seat-map [data-seat-status=locked] {background:#101010;border-color:#333;color:#666;}
+  .seat-toolbar {position:absolute;top:38px;right:16px;padding:0;gap:6px;border:0;}
+  .seat-toolbar button {min-height:40px;min-width:40px;border-radius:5px;background:#171717;}
+  .seat-toolbar .precision-button {flex:none;max-width:none;padding:0 10px;font-size:10px;gap:5px;}
+  .seat-help {padding:8px 12px 12px;font-size:10px;}
+  .sa-seat-legend {gap:12px;padding:0 12px;}
+  .sa-seat-legend>span {border:0;background:transparent;padding:3px 0;font-size:10px;gap:5px;}
+  .sa-seat-legend>span:nth-child(4) {display:none;}
+  .sa-seat-legend>span:last-child {font-size:9px;color:#888;}
+  .sa-mobile-selected {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:20px;border-bottom:1px solid #222;font-size:12px;}
+  .sa-mobile-selected>span {color:#aaa;margin-right:4px;}
+  .sa-mobile-selected button {min-height:40px;min-width:48px;padding:8px 12px;background:#d00026;color:#fff;border-radius:5px;font-weight:750;}
+  .cinematic-public .booking-form {margin:22px 16px 0;padding:20px 0;border:0;border-top:1px solid #222;border-radius:0;background:#000;box-shadow:none;scroll-margin-top:16px;}
+  .booking-form>div:first-child {margin-bottom:20px;}
+  .booking-form>div:first-child>div:last-child,.sa-form-seats {display:none;}
+  .booking-form>div:first-child p {font-size:12px;}
+  .booking-form input:not([type=checkbox]) {border-radius:6px;}
+  .booking-form form>button {letter-spacing:.4px;}
+  .cinematic-public .booking-dock {padding:12px 18px calc(env(safe-area-inset-bottom) + 12px);}
+  .booking-dock>div>div {margin:0;gap:12px;}
+  .booking-dock button {border-radius:5px;min-width:120px;min-height:48px;font-size:14px;}
+  .booking-dock button:disabled {opacity:.4;}
+  .booking-dock [aria-live] {font-size:15px;}
+  .booking-dock [aria-live]>span {max-width:180px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:10px;margin-top:3px;}
+}
+.sa-booking-loading {min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;color:#aaa;}
+.sa-booking-loading button {background:#d00026;color:#fff;padding:12px 24px;border-radius:6px;}
+@media(max-width:767px) {
+ .seat-explorer-heading {min-height:52px;display:flex;align-items:center;padding-top:0;}
+ .seat-toolbar {top:6px;}
+ .seat-viewport {margin-top:8px;}
+ .seat-toolbar .precision-button {min-width:40px;padding:0;}
+ .seat-toolbar .precision-button span {display:none;}
+}
+
+/* Loading surfaces keep the final layout stable while data and artwork arrive. */
+.sa-shimmer {position:relative;overflow:hidden;background:#171717;}
+.sa-shimmer::before {content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(100deg,transparent 20%,#d0002615 50%,transparent 80%);animation:sa-loading-sweep 1.8s ease-in-out infinite;pointer-events:none;}
+.sa-hero-loading .sa-hero-art {position:absolute;}
+.sa-hero-loading .sa-hero-content {width:100%;}
+.sa-skeleton-title {width:80%;max-width:540px;height:72px;border-radius:6px;margin:22px 0;}
+.sa-skeleton-line {width:65%;max-width:340px;height:18px;border-radius:4px;margin:24px 0;}
+.sa-skeleton-button {width:240px;max-width:90%;height:54px;border-radius:6px;margin-top:32px;}
+.sa-image-loading {position:absolute;inset:0;display:grid;place-items:center;color:#d0002680;pointer-events:none;}
+.sa-loading-image {opacity:0;transition:opacity .4s ease;}
+.sa-loading-image.is-ready {opacity:1;}
+.sa-programme-loading::before {content:"";display:block;width:30px;height:30px;margin:0 auto 18px;border:2px solid #333;border-top-color:#d00026;border-radius:50%;animation:sa-loading-spin .9s linear infinite;}
+@keyframes sa-loading-sweep {to {transform:translateX(100%);}}
+@keyframes sa-loading-spin {to {transform:rotate(360deg);}}
+@media(max-width:767px) {.sa-skeleton-title {height:48px;}.sa-skeleton-line {width:75%;}}
+@media(prefers-reduced-motion:reduce) {.sa-shimmer::before,.sa-programme-loading::before {animation:none;}.sa-loading-image {transition:none;}}
+
+.sa-seat-choice {padding:24px;border:1px solid #333;background:#101010;border-radius:12px;margin:20px 0;}
+.sa-seat-choice h2 {font-size:22px;font-weight:750;margin:0 0 20px;color:white;}
+.sa-choice-options {display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.sa-choice-options button {display:flex;align-items:center;gap:12px;padding:20px 16px;text-align:left;background:#191919;color:#fff;border:1px solid #444;border-radius:8px;min-height:88px;}
+.sa-choice-options button[aria-pressed=true] {border-color:#d00026;background:#d0002614;box-shadow:inset 0 0 0 1px #d00026;}
+.sa-choice-options button[aria-pressed=true]>svg,.sa-choice-options button[aria-pressed=true]>.sa-map-choice-icon {color:#d00026;}
+.sa-choice-options strong,.sa-choice-options small {display:block;}
+.sa-choice-options strong {font-size:17px;}
+.sa-choice-options small {font-size:14px;color:#bdbdbd;margin-top:6px;}
+.sa-map-choice-icon {font-size:28px;line-height:1;}
+.sa-best-panel {border-top:1px solid #333;margin-top:24px;padding-top:24px;}
+.sa-best-panel>label {font-size:18px;font-weight:700;}
+.sa-quantity {display:flex;gap:12px;align-items:center;margin:16px 0;}
+.sa-quantity button {width:48px;height:48px;border:1px solid #555;border-radius:8px;font-size:26px;background:#202020;color:#fff;}
+.sa-quantity select {min-height:48px;flex:1;max-width:200px;font-size:18px;background:#080808;color:white;padding:8px 16px;border:1px solid #555;border-radius:8px;color-scheme:dark;}
+.sa-quantity button:disabled {opacity:.35;cursor:not-allowed;}
+.sa-best-panel p,.sa-seat-choice>p {color:#bbb;font-size:15px;line-height:1.6;}
+.sa-best-result {margin-top:20px;padding:20px;background:#d000260a;border:1px solid #d0002650;border-radius:8px;}
+.sa-best-result strong {font-size:17px;color:#fff;}
+.sa-best-seats {display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;}
+.sa-best-seats span {background:#d00026;color:#fff;border-radius:6px;padding:8px 12px;font-size:15px;font-weight:700;}
+.sa-best-result.is-split p {display:flex;align-items:flex-start;gap:10px;color:#ffdf80;margin-bottom:0;}
+.sa-best-result.is-split svg,.sa-refund-note svg {flex-shrink:0;margin-top:3px;}
+.sa-refund-note {display:flex;gap:12px;color:#c5c5c5;background:#161616;border:1px solid #333;border-radius:8px;padding:16px;font-size:14px;line-height:1.6;}
+.booking-dock .sa-dock-warning {display:flex;align-items:center;gap:8px;margin:0 0 8px;color:#ffdf80;font-size:13px;line-height:1.4;}
+.booking-page [hidden] {display:none!important;}
+@media(max-width:767px) {.sa-seat-choice {margin:16px;padding:16px;}.sa-seat-choice h2 {font-size:20px;}.sa-choice-options {gap:8px;}.sa-choice-options button {flex-direction:column;align-items:flex-start;padding:16px 12px;gap:12px;}.sa-choice-options strong {font-size:16px;}.sa-choice-options small {font-size:13px;}.sa-best-result {padding:16px;}}
+
+.sa-payment-methods {border:0;padding:0;margin:24px 0;min-width:0;}
+.sa-payment-methods legend {font-size:18px;font-weight:750;color:#fff;margin-bottom:12px;}
+.sa-payment-option {display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #444;background:#151515;border-radius:8px;margin-bottom:12px;cursor:pointer;}
+.sa-payment-option:has(input:checked) {border-color:#d00026;background:#d000260c;}
+.sa-payment-option input {width:20px;height:20px;min-width:20px;margin-top:3px;accent-color:#d00026;}
+.sa-payment-option strong {display:block;color:#fff;font-size:16px;line-height:1.5;}
+.sa-payment-option small {display:block;color:#bbb;font-size:14px;line-height:1.6;margin-top:6px;}
+.sa-payment-notice {font-size:14px;color:#ffdf80;line-height:1.6;margin:12px 0;}
+.sa-cash-receipt {max-width:560px;margin:48px auto;padding:24px;border:1px solid #333;border-radius:12px;background:#111;color:#fff;}
+.sa-cash-receipt h1 {font-size:28px;font-weight:800;}
+.sa-cash-receipt p {line-height:1.6;margin:16px 0;}
+.sa-cash-receipt dl {display:grid;gap:8px;padding:16px;background:#1b1b1b;border-radius:8px;margin:20px 0;}
+.sa-cash-receipt dt {color:#aaa;font-size:13px;}
+.sa-cash-receipt dd {margin:0 0 8px;font-size:16px;overflow-wrap:anywhere;}
+.sa-cash-receipt .sa-receipt-warning {padding:16px;border-left:3px solid #d00026;background:#d0002608;color:#ffdf80;}
+.sa-cash-receipt .sa-button {margin-top:16px;}
+
+
+.sa-admin .spectator-list, .sa-admin .spectator-map {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.sa-admin .spectator-map { container-type: inline-size; }
+.sa-admin .spectator-map summary { padding: .65rem .25rem; cursor: pointer; }
+@media (max-width: 640px) {
+  .sa-admin .spectator-list { padding-inline: .5rem; }
+  .sa-admin .spectator-map { padding-inline: 0; }
+  .sa-admin .spectator-map .sa-map-controls, .spectator-map .auditorium-zoom { flex-wrap: wrap; }
+  .sa-admin .spectator-map .sa-admin-map-scroll .sa-seat-svg {
+    width: min(var(--spectator-map-width), var(--spectator-map-zoom)) !important;
+    height: auto !important;
+  }
+ }

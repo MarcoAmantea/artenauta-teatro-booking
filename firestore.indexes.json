@@ -1,0 +1,64 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "blocchiPosti",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "showId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "emailJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "pending",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "attempts",
+          "order": "ASCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "seatState",
+      "fieldPath": "*",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "showAvailability",
+      "fieldPath": "*",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "emailJobs",
+      "fieldPath": "*",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "prenotazioni",
+      "fieldPath": "seats",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "blocchiPosti",
+      "fieldPath": "customer",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "blocchiPosti",
+      "fieldPath": "seats",
+      "indexes": []
+    }
+  ]
+}

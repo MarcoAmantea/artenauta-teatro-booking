@@ -1,0 +1,127 @@
+/* Public experience only. Admin utility colors and business state remain unchanged. */
+html { background-color: #101010; color-scheme: dark; }
+body { margin: 0; background-color: #101010; }
+html:has(#root > :not(.cinematic-public)) { color-scheme: light; }
+html:has(.cinematic-public) { color-scheme: dark; }
+.cinematic-public {
+  --cinema-bg: #101010;
+  --cinema-panel: #1a1917;
+  --cinema-line: #39332b;
+  --cinema-text: #f6f1e9;
+  --cinema-muted: #bcb3a6;
+  color-scheme: dark;
+  background: radial-gradient(ellipse at 85% 0%, #751d1755, transparent 40%), radial-gradient(ellipse at 5% 30%, #85251d26, transparent 45%), var(--cinema-bg);
+  color: var(--cinema-text);
+  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.cinematic-public > main { padding-top: 28px; }
+.cinematic-public :where(h1,h2) { text-wrap: balance; letter-spacing: -.035em; }
+.cinematic-public :where(h1) { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; text-transform: none; }
+.cinematic-public :where(button,a,input,select,summary) { -webkit-tap-highlight-color: transparent; }
+.cinematic-public :where(button,a) { transition: background .2s, border-color .2s, box-shadow .2s, transform .2s; }
+.cinematic-public :where(button:not(:disabled),summary) { cursor: pointer; }
+.cinematic-public :where(button,input,select,summary,a):focus-visible { outline: 3px solid #dfbc79; outline-offset: 4px; }
+.cinematic-public :where(input:not([type=checkbox]),select,textarea) { font-size: 16px; min-height: 48px; }
+.cinematic-public input[type=checkbox] { width: 22px; height: 22px; accent-color: #e4bc75; }
+.cinematic-public label:has(input[type=checkbox]) { min-height: 44px; }
+.cinematic-public :where([class~="bg-white"],[class*="bg-white/9"],[class*="bg-white/8"],[class~="bg-neutral-50"],[class~="bg-neutral-100"]) { background-color: var(--cinema-panel); }
+.cinematic-public :where([class~="text-black"],[class~="text-neutral-950"],[class~="text-neutral-900"],[class~="text-neutral-800"]) { color: var(--cinema-text); }
+.cinematic-public :where([class~="text-neutral-700"],[class~="text-neutral-600"],[class~="text-neutral-500"],[class~="text-neutral-400"]) { color: var(--cinema-muted); }
+.cinematic-public :where([class*="border-neutral-"],[class*="border-red-1"],[class*="border-red-2"],[class*="border-white/8"]) { border-color: var(--cinema-line); }
+.cinematic-public :where([class*="text-red-5"],[class*="text-red-6"],[class~="text-red-700"]) { color: #f0b77d; }
+.cinematic-public :where([class~="bg-red-50"],[class~="bg-red-50/70"]) { background-color: #391c18; }
+.cinematic-public :where([class~="bg-emerald-50"]) { background-color: #123d32; }
+.cinematic-public :where([class~="text-emerald-600"],[class~="text-emerald-700"]) { color: #83e1bd; }
+.cinematic-public :where([class~="bg-amber-50"]) { background-color: #3a2e1c; }
+.cinematic-public :where([class~="text-amber-700"],[class~="text-amber-900"]) { color: #f1ce8e; }
+.cinematic-public :where([class*="bg-[linear-gradient"][class~="border"],[class*="bg-[radial-gradient"][class~="border"],[class~="bg-gradient-to-br"]) { background-image: linear-gradient(145deg, #281c18, #171615 70%); }
+.cinematic-public :where(button.bg-red-600,a.bg-red-600) { background: linear-gradient(110deg,#c52d25,#941f1a); color: #fff; box-shadow: 0 7px 26px #b52c2230; min-height: 48px; }
+.cinematic-public :where(button.bg-red-600,a.bg-red-600):hover { background: linear-gradient(110deg,#d83a2c,#ad291f); box-shadow: 0 8px 32px #c52d2550; }
+.cinematic-public button:disabled { cursor: not-allowed; }
+.cinematic-public .cinema-home { background: transparent; }
+.cinematic-public .cinema-hero { padding: clamp(30px,6vw,76px) 18px; border: 1px solid #554333; background: radial-gradient(ellipse at 50% -40%, #ae432444, transparent 75%), linear-gradient(125deg,#2a1c17,#141413); box-shadow: inset 0 1px #ffffff0c, 0 24px 80px #0003; }
+.cinematic-public .theatre-title-wrap::before { background: linear-gradient(120deg,transparent 30%,#e6c79608 50%,transparent 70%); }
+.cinematic-public .theatre-title { font-size: clamp(2.35rem,6.2vw,5.1rem); line-height: 1.07; letter-spacing: -.045em; text-shadow: none; }
+.cinema-intro { margin: 24px auto 36px; text-align: center; font-size: 17px; color: #e4d6c7; line-height: 1.8; }
+.cinema-intro span { font-size: 14px; color: var(--cinema-muted); }
+.cinematic-public .show-card { background: linear-gradient(130deg,#ffffff07,transparent),#1a1917d9; backdrop-filter: blur(18px); box-shadow: 0 16px 48px #0003, inset 0 1px #ffffff08; border-color: #40362b; animation: cinema-arrive .5s both; }
+.cinematic-public .show-card h2 { font-family: Georgia,serif; font-size: clamp(1.8rem,3.2vw,2.7rem); font-weight: 500; line-height: 1.15; }
+.cinematic-public .show-card a[href*="/prenota"] { border-color: #65503f; background: #28231c; min-height: 62px; }
+.cinematic-public .show-card a[href*="/prenota"]:hover { border-color: #e0b775; background: #38271d; box-shadow: 0 8px 24px #0003; }
+.show-poster img { object-fit: contain; background: #111110; }
+.cinematic-public .booking-page { max-width: 1200px; }
+.booking-hero { grid-column: 1 / -1; padding: 6px; }
+.cinematic-public .booking-hero h1 { font-size: clamp(2rem,4.6vw,3.6rem); line-height: 1.08; letter-spacing: -.035em; }
+.booking-form { scroll-margin-top: 20px; box-shadow: 0 20px 50px #0003; }
+.cinematic-public .booking-form h2 { color: #e8c88f; font-size: 18px; }
+.cinematic-public .booking-form input:not([type=checkbox]) { background: #111110; border-color: #443c31; }
+.booking-map-panel { min-width: 0; }
+.booking-map-panel > div:first-child { flex-direction: column-reverse; }
+.seat-suggestions summary { display: flex; min-height: 44px; align-items: center; justify-content: space-between; padding: 4px 10px; color: #e8c88f; font-size: 13px; font-weight: 700; list-style: none; }
+.seat-suggestions summary::-webkit-details-marker { display: none; }
+.seat-suggestions summary::after { content: '+'; font-size: 22px; }
+.seat-suggestions[open] summary::after { content: '−'; }
+.seat-suggestions[open] summary { margin-bottom: 8px; }
+.seat-explorer { overflow: hidden; border: 1px solid #44382c; border-radius: 24px; background: radial-gradient(ellipse at top,#56301b66,transparent 60%),#141413; box-shadow: inset 0 1px #ffffff08; }
+.seat-explorer-heading { display: flex; justify-content: space-between; gap: 12px; padding: 20px; color: #e8c88f; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; }
+.seat-viewport { overflow-x: auto; overflow-y: hidden; touch-action: auto; overscroll-behavior: auto; scrollbar-width: thin; scrollbar-color: #826b48 #171613; cursor: grab; -webkit-overflow-scrolling: touch; overflow-anchor: none; }
+.seat-viewport:active { cursor: grabbing; }
+.seat-canvas { padding: 12px 16px 24px; }
+.seat-gesture-hint { padding: 0 16px 4px; color: #bcb3a6; font-size: 12px; text-align: center; }
+.cinematic-public .cinema-seat-map > div:first-child > div { width: 72%; border: 0; border-top: 2px solid #ddb775; border-radius: 50% 50% 0 0; padding: 18px 0 26px; background: linear-gradient(#ddb77515,transparent); color: #e8c88f; box-shadow: 0 -8px 30px -16px #e8c88f; }
+.cinematic-public .cinema-seat-map > div:nth-child(2) { padding: 0; background: transparent; }
+.cinematic-public .cinema-seat-map .grid { gap: 6px !important; }
+.cinematic-public .cinema-seat-map button { position: relative; border-radius: 9px 9px 5px 5px; font-size: var(--seat-label-size, 11px); font-weight: 700; user-select: none; border: 1px solid; box-shadow: inset 0 -4px #0003, 0 3px 5px #0004; transition: background .18s,border-color .18s,box-shadow .18s,transform .18s; }
+.cinematic-public .cinema-seat-map [data-seat-status=available] { background: #164d40; border-color: #3c947c; color: #dbfff1; }
+.cinematic-public .cinema-seat-map [data-seat-status=reserved] { background: #51231c; border-color: #a2533f; color: #f1c5ac; background-image: repeating-linear-gradient(135deg,transparent 0 5px,#0002 5px 7px); }
+.cinematic-public .cinema-seat-map [data-seat-status=locked] { background: #383633; border-color: #817b70; color: #e6e0d5; }
+.cinematic-public .cinema-seat-map [data-seat-status=selected] { background: #ebc477; border-color: #ffe7aa; color: #261e10; box-shadow: inset 0 -4px #a8773733,0 0 18px #edbc6755; }
+.cinematic-public .cinema-seat-map [data-seat-status=selected]::after { content: ''; position: absolute; width: 5px; height: 5px; right: 3px; top: 3px; background: #36220a; border-radius: 50%; }
+.seat-toolbar { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px 10px 4px; border-top: 1px solid #ffffff0b; }
+.seat-toolbar button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 1px solid #504332; background: #2c251c; border-radius: 14px; color: #f3e9db; }
+.seat-toolbar button:disabled { opacity: .35; }
+.seat-toolbar button:hover:not(:disabled) { background: #433222; }
+.seat-toolbar output { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: #d4c6af; }
+.seat-toolbar .precision-button { gap: 8px; padding: 0 12px; font-size: 12px; }
+.seat-help { padding: 10px 16px 18px; font-size: 11px; line-height: 1.7; text-align: center; color: #bcb3a6; }
+.cinematic-public .booking-dock { background: #181613ec; border-color: #665039; box-shadow: 0 -10px 50px #0006; border-radius: 22px 22px 0 0; }
+.cinema-success > div > div { border-top: 2px solid #dab97c; background-image: radial-gradient(ellipse at top,#82664018,transparent 60%); }
+.cinema-welcome h1 { font-family: Georgia,serif; font-weight: 500; font-size: clamp(3rem,7vw,6rem); }
+.cinema-welcome button:first-child { background: #edce96; color: #21190e; min-width: 160px; }
+@media (hover: hover) {
+  .show-card:hover { transform: translateY(-3px); border-color: #8b653e; }
+  .cinematic-public .cinema-seat-map button:not(:disabled):hover { transform: translateY(-2px) scale(1.08); border-color: #ffe4a9; z-index: 1; }
+}
+@media (min-width: 1024px) {
+  .booking-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px; align-items: start; }
+  .booking-layout > div:not(.booking-map-panel):not(.booking-dock) { grid-column: 1 / -1; }
+  .booking-form { margin-top: 0; position: static; }
+  .booking-form form > .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 639px) {
+  .cinematic-public > main { padding: 14px 8px; }
+  .cinema-home > div { padding-left: 6px; padding-right: 6px; }
+  .cinematic-public .cinema-hero { border-radius: 24px; }
+  .cinema-intro { font-size: 14px; margin: 18px 6px 26px; }
+  .cinema-intro span { font-size: 12px; }
+  .show-poster { aspect-ratio: 4/3; }
+  .booking-page { padding-left: 4px; padding-right: 4px; padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+  .booking-hero button { min-width: 44px; min-height: 44px; }
+  .seat-explorer-heading { padding: 16px 12px; font-size: 10px; }
+  .seat-viewport { max-height: none; }
+  .seat-canvas { padding-top: 4px; padding-bottom: 14px; }
+  .cinematic-public .cinema-seat-map button { font-size: var(--seat-label-size, 10px); }
+  .cinematic-public .cinema-seat-map > div:first-child > div { padding-top: 10px; padding-bottom: 14px; }
+  .seat-toolbar { padding-top: 10px; }
+  .seat-toolbar .precision-button { flex: 1; max-width: 220px; }
+  .booking-map-panel > div:last-child { margin-inline: 0; }
+  .seat-suggestions { margin: 4px 0; }
+  .cinematic-public:has(.booking-dock) footer { padding-bottom: calc(120px + env(safe-area-inset-bottom)); }
+  .cinema-welcome { overflow-y: auto; }
+  .cinema-welcome button { min-height: 52px; }
+}
+@keyframes cinema-arrive { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) {
+  .cinematic-public *, .cinematic-public *::before, .cinematic-public *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

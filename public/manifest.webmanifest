@@ -1,0 +1,15 @@
+{
+  "name": "Artenauta Teatro",
+  "short_name": "Artenauta",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#180b12",
+  "theme_color": "#180b12",
+  "icons": [
+    {
+      "src": "/logo-compagnia.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
+}

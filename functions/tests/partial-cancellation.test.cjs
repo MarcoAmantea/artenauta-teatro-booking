@@ -1,0 +1,31 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const {makeManagement}=require('../booking-management.cjs');
+const {cancellationParams}=require('../cancellation-email.cjs');
+
+test('group can release one seat then the rest, notifying admin once per change',async()=>{
+ const token='c'.repeat(64),now=Date.UTC(2030,0,1);
+ const show={titolo:'Prova',data:new Date(now+3*86400000).toISOString()};
+ const booking={showId:'show',showTitle:'Prova',firstName:'Ada',seats:['A1','A2'],posto:'A1',status:'manual_paid',pagato:true,paymentMethod:'cash',amountTotal:3001};
+ const docs=new Map([['spettacoli/show',show],['prenotazioni/book',booking],['bookingManagementAccess/book',{status:'active',showId:'show',tokenHash:createHash('sha256').update(token).digest('hex')}]]);
+ const snap=key=>({exists:docs.has(key),data:()=>docs.get(key)});
+ const db={collection:table=>({doc:id=>({key:table+'/'+id,get:async()=>snap(table+'/'+id)})}),runTransaction:fn=>fn({getAll:(...refs)=>refs.map(ref=>snap(ref.key)),get:ref=>snap(ref.key)})};
+ const claims={'A1':{id:'book',type:'booking'},'A2':{id:'book',type:'booking'}};
+ const store={mutate:(_id,refs,fn)=>fn({show,claims,docs:refs.map(ref=>docs.get(ref.key)),set:(r,v)=>docs.set(r.key,v),delete:r=>docs.delete(r.key)})};
+ const service=makeManagement({db,store,now:()=>now});
+ const cancel=(revision,seats)=>service.cancel('book',token,revision,seats);
+ const first=await service.read('book',token);
+ for(const invalid of [[],['A9'],['A1','A1']])assert.ok((await cancel(first.revision,invalid)).invalidSelection);
+ const part=await cancel(first.revision,['A1']);
+ assert.deepEqual(part.seats,['A2']);assert.deepEqual(Object.keys(claims),['A2']);
+ assert.equal(docs.get('prenotazioni/book').posto,'A2');
+ assert.equal(part.amountTotal,1501);
+ assert.ok((await cancel(first.revision,['A1'])).changed);
+ const jobs=()=>[...docs].filter(([key])=>key.startsWith('cancellationEmailJobs/')).map(([,value])=>value);
+ assert.equal(jobs().length,1);
+ assert.match(cancellationParams(jobs()[0],'admin@example.org').email_intro,/Restano confermati: A2/);
+ assert.equal((await cancel(part.revision,['A2'])).status,'cancelled');
+ assert.equal(jobs().length,2);assert.equal(docs.has('prenotazioni/book'),false);
+ assert.equal(jobs().reduce((sum,j)=>sum+j.booking.amountTotal,0),booking.amountTotal);
+});

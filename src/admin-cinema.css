@@ -1,0 +1,290 @@
+.sa-admin,.sa-login {
+  --sa-bg:#080808;--sa-panel:#141414;--sa-line:#303030;--sa-muted:#b5b5b5;--sa-accent:#d00026;
+  background:var(--sa-bg);color:#fff;font-size:16px;line-height:1.5;font-family:Inter,"Segoe UI",sans-serif;
+}
+.sa-admin button,.sa-admin a,.sa-login button,.sa-login a {min-height:48px;touch-action:manipulation;}
+.sa-admin button:hover:not(:disabled) {transform:none;}
+.sa-admin :focus-visible,.sa-login :focus-visible {outline:3px solid #d00026;outline-offset:3px;}
+.sa-admin input,.sa-admin select,.sa-admin textarea,.sa-login input {font-size:16px!important;min-height:48px;border-radius:8px!important;}
+.sa-admin input[type=checkbox] {min-height:24px;width:24px;height:24px;accent-color:#d00026;}
+.sa-admin .sa-topbar {background:#0b0b0bf5;border-color:#303030;gap:12px;}
+.sa-admin .sa-admin-wordmark {display:flex;align-items:center;gap:5px;font-size:17px;font-weight:800;color:white;text-decoration:none;margin-right:auto;}
+.sa-admin-wordmark span {color:#d00026;}
+.sa-admin .sa-connection {font-size:13px;color:#ffdf80;}
+.sa-admin .sa-connection.is-live {color:#85d7b0;}
+.sa-admin .sa-sidebar {background:#0c0c0c;border-color:#303030;}
+.sa-admin .sa-sidebar nav button {font-size:16px;color:#c5c5c5;padding:14px 12px;}
+.sa-admin .sa-sidebar nav button.is-active,.sa-admin .sa-mobile-nav button.is-active,.sa-admin .sa-menu-grid button.is-active {background:#d0002618;color:#d00026;border-color:#d0002655;}
+.sa-admin .sa-brand,.sa-login .sa-brand {font-size:18px;color:#fff;letter-spacing:0;}
+.sa-admin .sa-brand small,.sa-login .sa-brand small {font-size:10px;color:#bbb;letter-spacing:1px;}
+.sa-admin .sa-brand>span,.sa-login .sa-brand>span {background:#d0002614;color:#d00026;border-color:#d0002640;}
+.sa-admin .sa-nav-caption {font-size:11px;color:#aaa;}
+.sa-admin .sa-sidebar-bottom>button {font-size:15px;color:#bbb;padding:12px 0;}
+.sa-admin .sa-site-link,.sa-login .sa-site-link {display:flex;align-items:center;gap:12px;padding:12px 0;color:#eee;font-size:15px;}
+.sa-admin .sa-page-heading p {font-size:16px;line-height:1.6;color:#bbb;max-width:660px;}
+.sa-admin .sa-page-heading h1 {font-size:clamp(30px,4vw,42px);line-height:1.15;font-weight:750;letter-spacing:-1px;}
+.sa-admin .sa-page-heading h1 span {color:#d00026;}
+.sa-admin .sa-eyebrow {color:#d3c477;font-size:11px;letter-spacing:1px;}
+.sa-admin .sa-today {font-size:13px;color:#bbb;}
+.sa-admin .sa-stat,.sa-admin .sa-panel {background:#141414;border-color:#333;border-radius:12px;box-shadow:none;}
+.sa-admin .sa-stat-label {font-size:15px;color:#ddd;align-items:flex-start;}
+.sa-admin .sa-stat-label svg {color:#d00026;flex-shrink:0;width:20px;}
+.sa-admin .sa-stat small {font-size:13px;color:#b5b5b5;line-height:1.5;}
+.sa-admin .sa-stat strong {font-size:32px;color:#fff;}
+.sa-admin .sa-panel h2 {font-size:21px;line-height:1.3;color:#fff;font-weight:700;}
+.sa-admin .sa-panel-heading {flex-wrap:wrap;}
+.sa-admin .sa-panel-heading select {max-width:none;font-size:15px;background:#0a0a0a;border-color:#555;}
+.sa-admin .sa-chart-total span,.sa-admin .sa-chart-caption {font-size:13px;color:#bbb;}
+.sa-admin .sa-chart-caption {flex-wrap:wrap;}
+.sa-admin .sa-chart-caption i {background:#d00026;}
+.sa-admin .sa-ring {background:conic-gradient(from 215deg,#d00026 var(--progress),#333 0);box-shadow:none;}
+.sa-admin .sa-ring>div {background:#141414;box-shadow:none;}
+.sa-admin .sa-ring span,.sa-admin .sa-occupancy-bottom {font-size:14px;color:#bbb;}
+.sa-admin .sa-occupancy-bottom b {color:#fff;}
+.sa-admin .sa-occupancy-bottom span+span i {background:#d00026;}
+.sa-admin .sa-text-button,.sa-admin .sa-wide-link {color:#d00026;font-size:15px;}
+.sa-admin .sa-wide-link {border-color:#555;background:#1b1b1b;}
+.sa-admin .sa-icon-button {width:48px;min-width:48px;color:#eee;background:#181818;border-color:#444;border-radius:8px;}
+.sa-admin .sa-icon-button b {font-size:12px;color:#000;background:#d00026;min-width:20px;}
+.sa-admin .sa-quick-actions {display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:24px 0;}
+.sa-admin .sa-quick-actions button {display:flex;align-items:center;gap:16px;text-align:left;padding:20px;background:#141414;color:white;border:1px solid #444;border-radius:10px;}
+.sa-admin .sa-quick-actions button:first-child {border-color:#d00026;}
+.sa-admin .sa-quick-actions button>svg {color:#d00026;flex-shrink:0;}
+.sa-admin .sa-quick-actions button>span {flex:1;}
+.sa-admin .sa-quick-actions strong,.sa-admin .sa-quick-actions small {display:block;}
+.sa-admin .sa-quick-actions strong {font-size:18px;}
+.sa-admin .sa-quick-actions small {font-size:14px;color:#bbb;margin-top:4px;}
+.sa-admin .sa-current-show {display:flex;gap:8px;flex-direction:column;margin:16px 0 0;}
+.sa-admin .sa-current-show strong {font-size:20px;color:white;}
+.sa-admin .sa-current-show span {font-size:15px;color:#bbb;}
+.sa-admin .sa-current-show .is-open {color:#85d7b0;}
+.sa-admin .sa-current-show .is-closed {color:#ffdf80;}
+.sa-admin .sa-show-tools {border-top:1px solid #444;margin-top:20px;padding-top:4px;}
+.sa-admin summary {cursor:pointer;min-height:48px;padding:12px 0;color:#ddd;font-size:15px;font-weight:650;}
+.sa-admin .sa-field {display:flex;flex-direction:column;gap:8px;min-width:0;font-size:15px;color:#ddd;}
+.sa-admin .sa-field>span {font-weight:650;}
+.sa-admin .sa-field input {width:100%;min-width:0;}
+.sa-admin .sa-legacy .relative>.pointer-events-none {display:none;}
+.sa-admin .sa-legacy [class*=bg-white],.sa-admin .sa-legacy [class*=bg-neutral-50],.sa-admin .sa-legacy [class*=bg-zinc-300],.sa-admin .sa-legacy [class*=bg-gradient],.sa-admin .sa-legacy [class*="bg-["] {background:#141414!important;}
+.sa-admin .sa-legacy [class*=border-neutral],.sa-admin .sa-legacy [class*=border-zinc] {border-color:#383838!important;}
+.sa-admin .sa-legacy [class*=text-neutral-9],.sa-admin .sa-legacy [class*=text-neutral-8],.sa-admin .sa-legacy .text-black {color:#fff!important;}
+.sa-admin .sa-legacy [class*=text-neutral-7],.sa-admin .sa-legacy [class*=text-neutral-6],.sa-admin .sa-legacy [class*=text-zinc-7],.sa-admin .sa-legacy [class*=text-neutral-5],.sa-admin .sa-legacy [class*=text-neutral-4] {color:#bdbdbd!important;}
+.sa-admin .sa-legacy [class*=text-red-] {color:#ffb5aa!important;}
+.sa-admin .sa-legacy [class*=border-red-] {border-color:#9a4d43!important;}
+.sa-admin .sa-legacy [class*=bg-red-50] {background:#c8473014!important;}
+.sa-admin .sa-legacy [class*=bg-red-600],.sa-admin .sa-primary {background:#d00026!important;color:#080808!important;border:1px solid #d00026;border-radius:8px;padding:12px 20px;font-size:16px;font-weight:750;}
+.sa-admin .sa-legacy input,.sa-admin .sa-legacy select,.sa-admin .sa-legacy textarea,.sa-admin .sa-legacy option {background:#080808!important;color:#fff!important;border-color:#555!important;}
+.sa-admin .sa-legacy [class*="text-[10px]"],.sa-admin .sa-legacy [class*="text-[11px]"],.sa-admin .sa-legacy [class*="text-[12px]"],.sa-admin .sa-legacy .text-xs {font-size:14px!important;letter-spacing:0!important;}
+.sa-admin .sa-legacy .text-sm {font-size:16px!important;}
+.sa-admin .sa-legacy [class*="rounded-"] {border-radius:10px!important;}
+.sa-admin .sa-legacy .rounded-full {border-radius:24px!important;}
+.sa-admin .sa-reconcile {margin-bottom:20px;}
+.sa-admin .sa-recent-row {gap:12px;flex-wrap:wrap;border-color:#333;}
+.sa-admin .sa-recent-row strong {font-size:16px;color:#fff;white-space:normal;}
+.sa-admin .sa-recent-row small {font-size:13px;color:#bbb;overflow-wrap:anywhere;}
+.sa-admin .sa-person {background:#d0002618;color:#d00026;font-size:14px;width:40px;height:40px;border-radius:8px;}
+.sa-admin .sa-badge {position:static;font-size:12px!important;background:#ffc00018;color:#ffdf80;white-space:normal;}
+.sa-admin .sa-badge.paid {color:#85d7b0;background:#85d7b018;}
+.sa-admin .sa-insight {background:#191919;border-color:#333;color:#d00026;}
+.sa-admin .sa-insight strong {font-size:15px;color:white;}
+.sa-admin .sa-insight p {font-size:14px;color:#bbb;}
+.sa-admin .sa-footer {font-size:12px;letter-spacing:0;color:#aaa;}
+.sa-admin .sa-map {background:#0a0a0a;border-color:#333;}
+.sa-admin .sa-map-top,.sa-admin .sa-map-controls,.sa-admin .sa-legend,.sa-admin .sa-map-feedback {font-size:13px;color:#bbb;}
+.sa-admin .sa-map-controls {flex-wrap:wrap;gap:8px;}
+.sa-admin .sa-map-controls>span {font-size:13px;max-width:none;flex-basis:100%;}
+.sa-admin .sa-map-controls button {width:44px;min-height:44px;color:white;border-color:#555;}
+.sa-admin .sa-legend {gap:12px;}
+.sa-admin .sa-legend i {width:10px;height:10px;}
+.sa-admin .sa-event-list>div {gap:12px;padding:20px 0;border-color:#333;}
+.sa-admin .sa-event-list strong {font-size:17px;color:#fff;}
+.sa-admin .sa-event-list small {font-size:14px;color:#bbb;}
+.sa-admin .sa-event-list button,.sa-admin .sa-week-controls button,.sa-admin .sa-event-editor button {font-size:15px;background:#202020;border-color:#444;color:#eee;}
+.sa-admin .sa-calendar-day {background:#0b0b0b;border-color:#333;}
+.sa-admin .sa-calendar-day>header {font-size:14px;color:#ccc;}
+.sa-admin .sa-calendar-day>header strong {color:white;}
+.sa-admin .sa-event {background:#d0002610;border-color:#d0002655;}
+.sa-admin .sa-event time,.sa-admin .sa-event button {color:#d00026;font-size:14px;}
+.sa-admin .sa-event strong {font-size:15px;color:white;}
+.sa-admin .sa-timeline p {font-size:15px;color:#bbb;}
+.sa-admin .sa-event-editor {background:#1a1a1a;border-color:#555;}
+.sa-admin .sa-event-editor label {font-size:15px;color:#ddd;}
+.sa-admin .sa-event-editor input {background:#080808;border-color:#555;color:#fff;}
+.sa-admin .sa-status {background:#d0002610;border-color:#d0002655;color:#ffc5d0;font-size:16px;}
+.sa-admin .sa-empty {color:#bbb;font-size:16px;}
+.sa-admin .sa-empty h3 {color:#fff;}
+.sa-admin .sa-empty svg {color:#d00026;}
+.sa-admin .sa-mobile-nav {grid-template-columns:repeat(4,minmax(0,1fr));background:#101010f5;border-color:#444;gap:4px;padding:8px 8px max(8px,env(safe-area-inset-bottom));}
+.sa-admin .sa-mobile-nav button {font-size:12px;color:#bbb;min-height:60px;padding:8px 2px;}
+.sa-admin .sa-admin-dialog {background:#141414;color:#fff;border:1px solid #555;border-radius:16px;padding:24px;width:min(480px,calc(100% - 24px));max-height:85dvh;margin:auto;overflow:auto;}
+.sa-admin .sa-admin-dialog::backdrop {background:#000b;backdrop-filter:blur(4px);}
+.sa-admin .sa-admin-dialog h2 {font-size:24px;font-weight:750;margin:0;}
+.sa-admin .sa-menu-grid {display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.sa-admin .sa-menu-grid button {display:flex;flex-direction:column;align-items:flex-start;gap:12px;font-size:16px;border:1px solid #444;background:#1c1c1c;color:#eee;padding:20px 12px;border-radius:8px;}
+.sa-admin .sa-logout {display:flex;align-items:center;gap:10px;color:#ffb5aa;font-size:16px;background:none;padding:12px 0;}
+.sa-admin .sa-notice {border-color:#333;}
+.sa-admin .sa-notice strong {font-size:16px;}
+.sa-admin .sa-notice p {font-size:15px;color:#bbb;}
+.sa-admin .sa-notice small {font-size:13px;color:#aaa;}
+.sa-admin [data-admin-dialog]>div {max-height:90dvh!important;overflow-y:auto;padding-bottom:max(24px,env(safe-area-inset-bottom));}
+.sa-admin .sa-skeleton {background:linear-gradient(100deg,#171717 20%,#333 40%,#171717 60%);background-size:300% 100%;}
+.sa-login form {background:#141414;border:1px solid #444;border-radius:12px;box-shadow:none;}
+.sa-login label {font-size:16px;color:#eee;}
+.sa-login h1 {font-size:28px;color:white;font-weight:750;}
+.sa-login p {font-size:16px;color:#bbb;}
+.sa-login input {background:#080808;color:white;border-color:#555;}
+.sa-login button {background:#d00026;color:#fff;border-radius:8px;font-size:16px;}
+.sa-login .sa-password-toggle {background:transparent;color:#d00026;text-decoration:underline;min-height:44px;font-size:14px;margin-top:4px;}
+.sa-login p[role=alert] {color:#ffb5aa;}
+@media(max-width:767px) {
+  .sa-admin .sa-main {padding:24px 16px 120px;}
+  .sa-admin .sa-quick-actions {grid-template-columns:1fr;gap:12px;}
+  .sa-admin .sa-stats {grid-template-columns:1fr 1fr;gap:12px;}
+  .sa-admin .sa-stat {padding:16px;}
+  .sa-admin .sa-stat-label {font-size:14px;}
+  .sa-admin .sa-stat strong {font-size:28px;}
+  .sa-admin .sa-stat-label svg {display:none;}
+  .sa-admin .sa-panel {padding:16px;}
+  .sa-admin .sa-overview-grid {grid-template-columns:1fr;}
+  .sa-admin .sa-topbar {flex-wrap:wrap;height:auto;min-height:72px;padding:12px 16px;}
+  .sa-admin .sa-connection {display:flex;order:3;width:100%;font-size:13px;}
+  .sa-admin .sa-show-selector section {padding:0!important;background:transparent!important;border:0!important;}
+  .sa-admin .sa-event-list>div {flex-wrap:wrap;}
+  .sa-admin .sa-event-list>div>span {flex-basis:calc(100% - 44px);}
+  .sa-admin .sa-event-list button {flex:1;white-space:nowrap;}
+  .sa-admin .sa-week-controls {width:100%;justify-content:space-between;}
+  .sa-admin .sa-legacy .grid-cols-2 {grid-template-columns:1fr;}
+  .sa-admin .sa-legacy .flex {flex-wrap:wrap;}
+  .sa-admin .sa-legacy .shrink-0 {max-width:100%;}
+  .sa-admin .sa-legacy .grid {min-width:0;}
+  .sa-admin .sa-legacy button {white-space:normal;}
+  .sa-admin .sa-field {width:100%;}
+  .sa-admin .sa-today {display:none;}
+  .sa-login {padding:20px;}
+  .sa-login form {padding:24px 20px;}
+}
+@media(min-width:1100px) {.sa-admin .sa-sidebar {width:240px;padding:28px 16px;}.sa-admin .sa-workspace {margin-left:240px;}.sa-admin .sa-main {padding:32px;}}
+@media(prefers-reduced-motion:reduce) {.sa-admin *,.sa-login * {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
+
+.sa-admin .sa-admin-map-scroll {overflow-x:auto;overscroll-behavior-x:contain;}
+@media(max-width:767px){.sa-admin .sa-admin-map-scroll .sa-seat-svg {min-width:var(--admin-map-width);}}
+
+.sa-admin .sa-page-heading h1:focus {outline:none;}
+.sa-admin .sa-timeline:not(:has(.sa-calendar-disclosure[open])) .sa-week-controls {display:none;}
+.sa-admin .sa-show-selector .sa-field input {max-width:100%;}
+.sa-admin .sa-show-selector .sa-eyebrow,.sa-admin .sa-show-selector [class*=text-red-600] {color:#d00026!important;}
+.sa-admin .sa-event-editor textarea {display:block;width:100%;min-height:100px;resize:vertical;box-sizing:border-box;padding:12px;border:1px solid #555;border-radius:8px;background:#080808;color:#fff;font:inherit;font-size:16px;line-height:1.6;}
+
+/* Keep each admin panel inside its grid track, including wide seat maps. */
+.sa-admin,.sa-admin .sa-workspace,.sa-admin .sa-main,.sa-admin .sa-legacy,.sa-admin .sa-map{min-width:0;max-width:100%;}
+.sa-admin .grid>*,.sa-admin .sa-overview-grid>*,.sa-admin .sa-event-editor>*{min-width:0;}
+.sa-admin input,.sa-admin select,.sa-admin textarea{max-width:100%;box-sizing:border-box;min-width:0;}
+.sa-admin h1,.sa-admin h2,.sa-admin h3,.sa-admin p,.sa-admin strong,.sa-admin .sa-field{overflow-wrap:anywhere;}
+.sa-admin .sa-booking-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;}
+.sa-admin .sa-booking-layout>*{min-width:0;max-width:100%;}
+.sa-admin .sa-booking-map-wrap{min-width:0;max-width:100%;}
+.sa-admin .sa-admin-map-scroll{width:100%;max-width:100%;min-width:0;max-height:min(55dvh,480px);overflow:auto;overscroll-behavior-x:contain;touch-action:pan-x pan-y pinch-zoom;scrollbar-color:#777 #181818;scrollbar-width:auto;}
+.sa-admin .sa-admin-map-scroll .sa-seat-svg{min-width:0;max-width:none;touch-action:pan-x pan-y pinch-zoom;cursor:default;flex-shrink:0;}
+.sa-admin .sa-map-instruction{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.5;color:#ccc;padding:0 12px 12px;margin:0;}
+.sa-admin .sa-map-instruction svg{flex-shrink:0;}
+.sa-admin .sa-map-top{flex-wrap:wrap;gap:8px;}
+.sa-admin .sa-map-controls{justify-content:center;flex-wrap:nowrap;}
+.sa-admin .sa-map-controls .sa-map-reset{width:auto;padding:0 12px;display:flex;gap:8px;align-items:center;}
+.sa-admin .sa-selection-summary{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #71313f;border-radius:10px;background:#d0002609;}
+.sa-admin .sa-selection-summary p{margin:0;min-width:0;font-size:15px;}
+.sa-admin .sa-selection-summary span{display:block;color:#ccc;overflow-wrap:anywhere;margin-top:4px;}
+.sa-admin .sa-selection-summary button{background:#d00026;color:#fff;border-radius:8px;padding:12px;font-weight:750;}
+.sa-admin .sa-selection-summary button:disabled{opacity:.45;}
+.sa-admin .sa-booking-form{scroll-margin-top:24px;min-width:0;}
+.sa-admin .sa-booking-form:focus{outline:none;}
+.sa-admin .sa-event-editor small{font-size:13px;line-height:1.5;color:#bbb;}
+.sa-admin .sa-event-editor label{min-width:0;}
+.sa-admin .sa-chart{max-width:100%;}
+.sa-admin .sa-calendar{max-width:100%;overflow-x:auto;}
+.sa-admin .sa-menu-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+.sa-admin .sa-menu-grid button{min-width:0;overflow-wrap:anywhere;}
+.sa-admin [data-admin-dialog]{padding:12px;}
+.sa-admin [data-admin-dialog]>div{width:100%;min-width:0;max-width:560px;}
+@media(min-width:1280px){.sa-admin .sa-booking-layout{grid-template-columns:minmax(0,1.35fr) minmax(0,.9fr);align-items:start;}}
+@media(max-width:767px){
+ .sa-admin .sa-main{padding:20px 12px calc(112px + env(safe-area-inset-bottom));}
+ .sa-admin .sa-main>*,.sa-admin .sa-legacy>*,.sa-admin .sa-panel{min-width:0;max-width:100%;}
+ .sa-admin .sa-page-heading{gap:12px;}
+ .sa-admin .sa-panel-heading>div{min-width:0;}
+ .sa-admin .sa-event-editor{padding:16px;grid-template-columns:minmax(0,1fr);}
+ .sa-admin .sa-event-editor>div{flex-wrap:wrap;}.sa-admin .sa-event-editor>div button{flex:1;}
+ .sa-admin .sa-event-list button{white-space:normal;}
+ .sa-admin .sa-event-list>div>span{min-width:0;}
+ .sa-admin .sa-legacy .grid-cols-3{grid-template-columns:1fr;}
+ .sa-admin .sa-mobile-nav{width:100%;box-sizing:border-box;}
+ .sa-admin .sa-booking-layout .sa-map{border-radius:8px;}
+}
+@media(max-width:359px){.sa-admin .sa-stats{grid-template-columns:minmax(0,1fr);}.sa-admin .sa-topbar{padding:12px;}.sa-admin .sa-main{padding-inline:10px;}}
+
+/* Auditorium: the complete room comes first, spectator details follow. */
+@media(min-width:1024px){
+ .sa-admin .sa-booking-layout.sa-booking-layout-auditorium{grid-template-columns:minmax(0,1fr);gap:28px;}
+ .sa-admin .sa-booking-layout-auditorium .auditorium-scroll{max-height:none;}
+ .sa-admin .sa-booking-layout-auditorium .auditorium-canvas{min-width:0;width:calc(100% * var(--zoom));padding:12px 8px 20px;}
+ .sa-admin .sa-booking-layout-auditorium .auditorium-row{grid-template-columns:20px repeat(var(--columns),minmax(0,1fr)) 20px;gap:3px;}
+ .sa-admin .sa-booking-layout-auditorium .auditorium-row button{min-height:28px;height:calc(32px * var(--zoom));font-size:12px;}
+ .sa-admin .sa-booking-layout-auditorium .sa-booking-form{padding:24px;border-top:2px solid #71313f;}
+ .sa-admin .sa-booking-layout-auditorium .sa-booking-form .grid.md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+
+.sa-admin .sa-poster-editor{min-width:0;display:flex;flex-direction:column;gap:12px;}
+.sa-admin .sa-remove-poster{display:inline-flex;align-items:center;justify-content:center;gap:8px;align-self:flex-start;border:1px solid #aa5555;border-radius:8px;background:#361919;color:#ffd2d2;padding:12px 16px;font-weight:650;}
+.sa-admin .sa-remove-poster:disabled{opacity:.5;}
+
+.sa-admin .sa-replica-scope{grid-column:1/-1;min-width:0;border:1px solid #71313f;border-radius:12px;padding:18px;background:#1c1215}.sa-replica-scope legend{font-weight:750;padding:0 6px}.sa-admin .sa-replica-scope label{display:flex;align-items:center;gap:12px;padding:12px 0}.sa-replica-scope strong,.sa-replica-scope small{display:block}.sa-admin .sa-replica-scope input{width:22px;min-height:22px;flex-shrink:0;accent-color:#d00026}.sa-replica-scope p{font-size:13px;line-height:1.6;color:#ccc}.sa-replica-scope summary{cursor:pointer;padding:12px 0}
+
+.sa-admin .sa-legacy [class*=bg-red-600],.sa-admin .sa-primary{background:#ce0028!important;color:white!important;border-color:#ce0028;}
+.sa-login button,.sa-admin .sa-selection-summary button,.sa-admin .ma-change-theatre{background:#ce0028;color:#fff;}
+.sa-admin .sa-replica-scope input{accent-color:#ce0028;}
+
+/* Full-room view above the spectator form, including La Locandina. */
+.sa-admin .sa-booking-layout{grid-template-columns:minmax(0,1fr);}
+.sa-admin .sa-booking-layout .sa-admin-map-scroll{max-height:none;}
+.sa-admin .sa-booking-layout .sa-admin-map-scroll .sa-seat-svg{display:block;width:calc(100% * var(--admin-fit-scale,1))!important;max-width:calc(var(--admin-natural-width) * var(--admin-fit-scale,1));height:auto!important;min-width:0;margin-inline:auto;}
+@media(min-width:768px){.sa-admin .sa-booking-layout .sa-booking-form .grid.md\:grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr));}.sa-admin .sa-booking-layout .sa-booking-form{padding:24px;border-top:2px solid #71313f;}}
+@media(max-width:767px){.sa-admin .sa-booking-layout{gap:16px;}.sa-admin .sa-booking-layout .sa-map-instruction{font-size:12px;}.sa-admin .sa-booking-layout .sa-booking-form{padding:16px;}}
+
+.sa-admin .sa-revenue-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.sa-admin .sa-revenue-breakdown > div {
+  padding: 8px 10px;
+  min-width: 0;
+  border-radius: 8px;
+  background: #1d2324;
+}
+.sa-admin .sa-revenue-breakdown dt { color: #d3dcdb; font-size: 13px; }
+.sa-admin .sa-revenue-breakdown dd {
+  margin: 1px 0 0;
+  color: #a1e7f2;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sa-admin .sa-revenue-breakdown > div:last-child { background: #192720; }
+.sa-admin .sa-revenue-breakdown > div:last-child dd { color: #a2edbf; }
+
+.sa-admin .sa-spectator-payment {
+  flex-shrink: 0;
+  max-width: 50%;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  padding: 4px 8px;
+  color: #ffb0b4;
+  font-size: 12px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.sa-admin .sa-spectator-payment[data-payment=online] { color: #a1e7f2; background: #17343c; }
+.sa-admin .sa-spectator-payment[data-payment=boxoffice] { color: #a2edbf; background: #1c3928; }
+.sa-admin .sa-spectator-payment[data-payment=accredito] { color: #ffc0e4; background: #3a2032; }

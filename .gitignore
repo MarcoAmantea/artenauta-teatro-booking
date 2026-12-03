@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.firebase/
+*-debug.log
+migration-data/
+
+.secret.local
+*-credentials.json
+!.env.demo.example

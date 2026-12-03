@@ -1,0 +1,82 @@
+const {test,before,after}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const crypto=require('node:crypto');
+const {initializeApp,deleteApp}=require('firebase-admin/app');
+const {getFirestore,Timestamp,FieldValue}=require('firebase-admin/firestore');
+const {makeStore}=require('../store.cjs');
+const M=require('../model.cjs');
+const enabled=Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+let db,store,app,rulesEnv;
+const projectId='demo-artenauta-booking';
+before(async()=>{
+  if(!enabled)return;
+  app=initializeApp({projectId},'cost-tests');db=getFirestore(app);store=makeStore(db,FieldValue);
+  const {initializeTestEnvironment}=require('@firebase/rules-unit-testing');
+  const [host,port]=process.env.FIRESTORE_EMULATOR_HOST.split(':');
+  rulesEnv=await initializeTestEnvironment({projectId,firestore:{host,port:Number(port),rules:fs.readFileSync(path.join(__dirname,'../../firestore.rules'),'utf8')}});
+});
+after(async()=>{if(rulesEnv)await rulesEnv.cleanup();if(app)await deleteApp(app);});
+const scenario=(name,fn)=>test(name,{skip:!enabled},fn);
+async function createShow(extra={}){
+  const id=crypto.randomUUID();await db.collection('spettacoli').doc(id).set({titolo:id,data:Timestamp.fromDate(new Date('2099-01-01')),prezzoBase:1200,...extra});return id;
+}
+scenario('emulator: two real concurrent transactions cannot acquire the same seat',async()=>{
+  const showId=await createShow();
+  const reserve=lock=>store.mutate(showId,[],ctx=>M.assign(ctx.claims,['A1'],{type:'lock',id:lock}));
+  const results=await Promise.allSettled([reserve('one'),reserve('two')]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.filter(r=>r.status==='rejected').length,1);
+  assert.equal(Object.keys((await db.collection('seatState').doc(showId).get()).data().claims).length,1);
+});
+scenario('emulator: concurrent different seats respect the last online ticket limit',async()=>{
+  const showId=await createShow({onlineBookingLimit:1});
+  const reserve=seat=>store.mutate(showId,[],ctx=>{M.checkoutAllowed(ctx.show,ctx.claims,[seat]);M.assign(ctx.claims,[seat],{type:'lock',id:seat});});
+  const results=await Promise.allSettled([reserve('A1'),reserve('A2')]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+});
+scenario('emulator: bootstraps legacy bookings once, then updates neither cache nor timestamp on no-op',async()=>{
+  const showId=await createShow();
+  await db.collection('prenotazioni').doc('legacy-'+showId).set({showId,posto:"A1",pagato:true});
+  await store.mutate(showId,[],()=>{});
+  const before=await db.collection('showAvailability').doc(showId).get();
+  assert.deepEqual(before.data().reservedSeats,['A1']);
+  await store.mutate(showId,[],()=>{});
+  const after=await db.collection('showAvailability').doc(showId).get();
+  assert.equal(before.updateTime.toMillis(),after.updateTime.toMillis());
+});
+scenario('emulator: callback failure rolls back both claims and booking writes',async()=>{
+  const showId=await createShow(),bookingRef=db.collection('prenotazioni').doc('fail-'+showId);
+  await assert.rejects(store.mutate(showId,[],ctx=>{
+    M.assign(ctx.claims,['A1'],{type:'booking',id:bookingRef.id,online:false});
+    ctx.set(bookingRef,{showId,seats:['A1']});throw new Error('Interrupted');
+  }),/Interrupted/);
+  assert.equal((await bookingRef.get()).exists,false);
+  assert.equal((await db.collection('seatState').doc(showId).get()).exists,false);
+});
+scenario('emulator: ambiguous historical bookings fail closed',async()=>{
+  const showId=await createShow();await db.collection('prenotazioni').doc('ambiguous-'+showId).set({showTitle:showId,seats:['A1'],status:'manual_unpaid'});
+  await assert.rejects(store.mutate(showId,[],()=>{}),/senza showId/);
+});
+scenario('rules: public can read availability but cannot access private data or mutate seats',async()=>{
+  const {assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+  const {doc,getDoc,setDoc}=require('firebase/firestore');
+  const showId=await createShow();await store.mutate(showId,[],()=>{});
+  const publicDb=rulesEnv.unauthenticatedContext().firestore();
+  await assertSucceeds(getDoc(doc(publicDb,'showAvailability',showId)));
+  await assertFails(getDoc(doc(publicDb,'seatState',showId)));
+  await assertFails(getDoc(doc(publicDb,'prenotazioni','anything')));
+  await assertFails(getDoc(doc(publicDb,'blocchiPosti','anything')));
+  await assertFails(setDoc(doc(publicDb,'showAvailability',showId),{reservedSeats:[]}));
+});
+scenario('rules: admin claims allow private reads but even admins must use transactional backend writes',async()=>{
+  const {assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+  const {doc,getDoc,setDoc}=require('firebase/firestore');
+  const adminDb=rulesEnv.authenticatedContext('admin',{admin:true}).firestore();
+  const otherDb=rulesEnv.authenticatedContext('other',{admin:false}).firestore();
+  await assertSucceeds(getDoc(doc(adminDb,'prenotazioni','anything')));
+  await assertFails(getDoc(doc(otherDb,'prenotazioni','anything')));
+  await assertFails(setDoc(doc(adminDb,'prenotazioni','anything'),{seats:['A1']}));
+});
+

@@ -1,0 +1,43 @@
+# Artenauta Teatro · Teatro Comunale Diana
+
+Piattaforma di prenotazione per la rassegna di Artenauta Teatro a Nocera Inferiore, direzione artistica di Simona Tortora. Frontend React/Vite, Firebase Authentication, Firestore, Cloud Functions, Stripe Checkout e Brevo. Il progetto ha un solo teatro e si configura separatamente da Sipario Aperto.
+
+## Anteprima sul computer
+
+In PowerShell, dalla cartella del progetto:
+
+```powershell
+npm ci
+npm ci --prefix functions
+npm run dev
+```
+
+Apri l’indirizzo indicato da Vite. Senza configurazione Firebase, l’anteprima di sviluppo ha spettacoli e disponibilità di prova. Puoi provare la scelta del posto. Pagamenti, invio di email e scrittura del pannello sono disattivati.
+
+## Provare il botteghino in locale
+
+Occorrono la CLI Firebase e Java 21 per il simulatore Firestore.
+
+1. Copia `.env.demo.example` in `.env.development.local` e `functions/.secret.local.example` in `functions/.secret.local`.
+2. Avvia `firebase emulators:start --only auth,firestore,functions --project demo-artenauta-booking`.
+3. Da un secondo terminale, imposta `$env:FIRESTORE_EMULATOR_HOST="127.0.0.1:8087"`, `$env:FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"` e `$env:ARTENAUTA_DEMO_PASSWORD` con una password temporanea di almeno 8 caratteri. Esegui `node functions/seed-demo.cjs`.
+4. Riavvia Vite e accedi su `/admin` con `admin@artenauta.example` e la password temporanea. Usa le prenotazioni in cassa per la prova senza Stripe. Gli invii automatici sono spenti finché `ENABLE_EMAILS` non è impostato esplicitamente a `true` sul server.
+
+## Piantina
+
+La piantina ufficiale del Teatro Diana contiene 418 poltrone numerate e 3 spazi accessibili in fila L. È definita in functions/diana-official-layout.json ed è usata per tutte le nuove date. Per aggiornare una data esistente, apri lo spettacolo in admin e attiva **Usa la piantina ufficiale per questa data**. Il salvataggio verifica che la data sia libera da prenotazioni, blocchi e pagamenti in corso. Le date già occupate conservano la propria piantina di prova. Il frontend e le Cloud Functions devono essere pubblicati assieme per consentire il passaggio.
+
+## Configurazione per la pubblicazione
+
+- Crea un progetto Firebase **dedicato**, in modalità Blaze, configura Firestore e abilita l’accesso e-mail/password. Dopo aver creato ciascun account, attribuisci il custom claim `admin: true` con Firebase Admin SDK usando le credenziali del nuovo progetto.
+- Compila le variabili frontend usando `.env.example`. Imposta `VITE_PUBLIC_SITE_ORIGIN` sull’URL effettivo della biglietteria e `VITE_INSTAGRAM_URL` sul profilo ufficiale quando hai il link.
+- Compila `functions/.env.<ID_PROGETTO>` usando `functions/.env.example`. Imposta l’URL della biglietteria, i due URL di ritorno Stripe e il mittente verificato in Brevo. Imposta `ENABLE_EMAILS=true` dopo aver configurato il mittente.
+- Registra `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` e `BREVO_API_KEY` con `firebase functions:secrets:set NOME --project ID_PROGETTO`. Usa le chiavi di test Stripe durante il collaudo. Imposta il webhook su `stripeWebhook`, con gli eventi `checkout.session.completed`, `checkout.session.async_payment_succeeded` e `checkout.session.expired`.
+- Pubblica regole, indici e funzioni con `firebase deploy --only "firestore,functions" --project ID_PROGETTO`. Pubblica il frontend Vite con comando `npm run build` e directory `dist`. Il file `public/_redirects` è pronto per Netlify.
+- In **Admin → Impostazioni**, carica la locandina e verifica le email della compagnia e del botteghino. L’indirizzo dello spettatore proviene dalla prenotazione. Gli invii sono separati e i fallimenti temporanei vengono ritentati. Ogni prenotazione del pubblico genera tre notifiche. Le prenotazioni immesse dal botteghino inviano la conferma allo spettatore se ha fornito l’email.
+
+Prima della vendita effettiva sostituisci la piantina, carica la rassegna e completa una prova con i servizi dedicati in modalità test. I prezzi si impostano per spettacolo. Il prezzo inserito in admin è il prezzo in cassa. Il prezzo online include 0,50 € in più per posto. La disdetta autonoma delle prenotazioni idonee è consentita fino a 48 ore prima dello spettacolo.
+
+## Musica della biglietteria
+
+Copia i file MP3 autorizzati in `src/assets/musica`. Usa un prefisso numerico nel nome, per esempio `01 - Apertura.mp3`, per scegliere l’ordine. Il primo brano parte al clic su **Entra nella biglietteria**. L’icona musicale nella barra permette di scegliere un brano, passare al successivo e mettere in pausa. L’integrazione non richiede Firebase. In assenza di MP3 il controllo rimane nascosto. Riavvia l’anteprima se necessario e ricrea la build quando aggiorni la playlist.

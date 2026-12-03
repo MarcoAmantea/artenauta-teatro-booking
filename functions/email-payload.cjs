@@ -1,0 +1,52 @@
+'use strict';
+const {formatEmailDate,describeSeats}=require('./email-format.cjs');
+const {calendarUrl}=require('./email-calendar.cjs');
+const {contactUrl}=require('./booking-contact.cjs');
+const {cancellationNoticeHours}=require('./booking-policy.json');
+const {publicUrl,publicOrigin,functionsUrl,venue,address,boxOfficeEmail}=require('./brand.cjs');
+function emailParams(b,bookingId,kind,to,show,managementUrl='') {
+  const internal=kind!=='customer';
+  const cash=b.status!=='paid'&&(b.paymentMethod==='cash'||b.source==='admin_manual');
+  const cashPaid=cash&&(b.status==='manual_paid'||b.pagato===true);
+  const method=cash?'In Cassa':'Online';
+  const notice=cash?'Puoi disdire fino a '+cancellationNoticeHours+' ore prima dello spettacolo.':'';
+  const cashLabel=cash?(b.beyondOnlineLimit?'Pagamento in Cassa - Prenotazione Oltre Limite Online':'Pagamento in Cassa'):'Pagamento Online';
+  const status=cashPaid?'Confermata — pagata al botteghino.':cash?`Confermata — da pagare in cassa. ${kind==='customer'?notice:cashLabel}`:'Confermata';
+  const params = {
+    venue,address,box_office_email:boxOfficeEmail,box_office_phone:'+39 328 789 2486',
+    logo_url:publicOrigin()?publicUrl('/logo-compagnia.png'):functionsUrl('bookingEmailLogo'),
+    calendar_url:calendarUrl(b,show),
+    email_heading:internal?'Nuova prenotazione':'Prenotazione confermata',
+    email_eyebrow:internal?(kind==='boxoffice'?'Notifica al botteghino':'Notifica alla compagnia'):'Prenotazione confermata',
+    email_intro:internal?'Una nuova prenotazione è stata registrata.':cashPaid?'Pagamento ricevuto al botteghino. I tuoi posti sono confermati.':cash?'I tuoi posti sono riservati. Pagherai in cassa.':'Pagamento ricevuto. I tuoi posti sono confermati.',
+    email_note:internal?cashLabel:cash?'Puoi disdire dal link di gestione fino a '+cancellationNoticeHours+' ore prima dello spettacolo. Nessun rimborso automatico.':'Per assistenza o modifiche contatta il botteghino.',
+    email_cta_label:internal?'Apri prenotazioni':managementUrl?(cash?'Gestisci la prenotazione':'Vedi la prenotazione'):'Scopri il cartellone',
+    management_url:kind==='customer'?managementUrl:'',
+    contact_url:kind==='customer'?contactUrl(b,show):'',
+    email_cta_url:internal?(publicOrigin()?publicUrl('/admin'):''):managementUrl||publicUrl('/home'),
+    is_attendance_request:false,show_title_plain:b.showTitle,
+    to_email:to,first_name:b.firstName || b.nome || '',last_name:b.lastName || b.cognome || '',
+    customer_email:b.email || '',phone:b.phone || b.telefono || '',
+    // Existing templates already consume these fields, so cash details do not depend solely on new placeholders.
+    show_title:internal && cash?`${cashLabel} · ${b.showTitle}`:b.showTitle,
+    show_date_time:formatEmailDate(b.showDateTime),seats:describeSeats(b.seats || []),seats_count:b.seats?.length || 0,booking_id:bookingId,
+    booking_created_at:b.createdAt?.toDate?.().toLocaleString('it-IT',{timeZone:'Europe/Rome'}) || '',
+    booking_status:status,metodo_pagamento:method,payment_method:method,
+    avviso_disdetta:notice,oltre_limite_online:b.beyondOnlineLimit?'Sì':'No',
+    oggetto_email:internal?`${cashLabel} · ${b.showTitle}`:`Prenotazione confermata · ${b.showTitle}`,
+    importo_totale:new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format((b.amountTotal || 0)/100),
+  };
+  if (b.source === 'admin_manual' && kind === 'customer') {
+    const paid = b.status === 'manual_paid' || b.pagato === true;
+    params.email_intro = b.status==='paid' ? 'Pagamento ricevuto online. I tuoi posti sono confermati.' : paid ? 'Pagamento ricevuto al botteghino. I tuoi posti sono confermati.' : 'I tuoi posti sono riservati. Pagherai in cassa.';
+    if (b.accredito) {
+      params.email_intro = 'Il tuo accredito è confermato. I tuoi posti sono riservati.';
+      params.metodo_pagamento = 'Accredito';
+      params.importo_totale = new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(0);
+      params.email_note = 'Per modifiche o assistenza contatta la compagnia.';
+    }
+  }
+  return params;
+}
+module.exports={emailParams};
+

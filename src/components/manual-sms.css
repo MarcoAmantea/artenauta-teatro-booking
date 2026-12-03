@@ -1,0 +1,13 @@
+.sa-admin .manual-sms{padding:24px;color:#fff;min-width:0;}
+.manual-sms h2{font-size:24px;font-weight:800;margin:0 0 8px}.manual-sms h3{font-size:19px;font-weight:750;overflow-wrap:anywhere;}
+.manual-sms p{color:#ccc;line-height:1.6;margin:12px 0;overflow-wrap:anywhere;}.manual-sms small{display:block;color:#bcbcbc;line-height:1.5;}
+.manual-sms details{margin:20px 0;border:1px solid #333;border-radius:12px;padding:16px;}.manual-sms summary{cursor:pointer;min-height:44px;display:list-item;font-weight:700;}
+.manual-sms label{display:grid;gap:8px;font-size:15px;font-weight:650;margin:12px 0;min-width:0;}
+.manual-sms textarea,.manual-sms input,.manual-sms select{box-sizing:border-box;width:100%;min-width:0;background:#090909;color:#fff;border:1px solid #444;border-radius:8px;padding:12px;font:inherit;font-size:16px;}.manual-sms textarea{resize:vertical;line-height:1.6;}
+.manual-sms button,.manual-sms a{min-height:44px;padding:12px 16px;border-radius:8px;border:1px solid #444;color:#fff;font-weight:650;white-space:normal;overflow-wrap:anywhere;}.manual-sms button:disabled{opacity:.45;cursor:not-allowed;}
+.manual-sms :is(button,a,textarea,input,select,summary):focus-visible{outline:2px solid #d00026;outline-offset:3px;}
+.ms-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}.ms-layout>div{min-width:0;}.ms-recipients{display:grid;gap:8px;max-height:440px;overflow:auto;padding:4px;}
+.ms-recipients button{text-align:left;display:grid;gap:6px;background:#181818;width:100%;}.ms-recipients button[aria-pressed=true]{border-color:#d00026;background:#29250e;}.ms-recipients span{font-size:14px;color:#ccc;overflow-wrap:anywhere;}.ms-recipients small{color:#d00026;}
+.ms-editor{scroll-margin-top:24px;background:#151515;border:1px solid #333;border-radius:12px;padding:20px;}.ms-editor:focus{outline:none;}.ms-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;}.ms-actions .ms-open{display:block;flex-basis:100%;background:#d00026;color:#fff;text-align:center;border-color:#d00026;text-decoration:none;}
+@media(min-width:900px){.ms-layout{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:start;}}
+@media(max-width:480px){.sa-admin .manual-sms{padding:16px;}.ms-editor{padding:16px;}.ms-actions button{flex-grow:1;}}
