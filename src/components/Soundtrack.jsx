@@ -9,9 +9,12 @@ const tracks = Object.entries(assets)
     title:path.split('/').pop().replace(/\.mp3$/i,'').replace(/^\d+[ ._-]+/,'').replaceAll('_',' '),
   }));
 
+const lastOpeningKey = 'artenauta-last-opening-track';
+
 export function useSoundtrack() {
   const audio = useRef(null);
   const index = useRef(0);
+  const lastOpening = useRef(-1);
   const pausedByVisitor = useRef(false);
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -42,6 +45,29 @@ export function useSoundtrack() {
     }
   }
 
+  function start() {
+    if (pausedByVisitor.current || !tracks.length) return;
+    if (tracks.length === 1) {
+      play();
+      return;
+    }
+
+    let previous = lastOpening.current;
+    try {
+      const stored = localStorage.getItem(lastOpeningKey);
+      const match = tracks.findIndex(track => track.url === stored);
+      if (match >= 0) previous = match;
+    } catch { /* Playback is available when browser storage is disabled. */ }
+
+    const hasPrevious = previous >= 0;
+    const draw = Math.floor(Math.random() * (tracks.length - Number(hasPrevious)));
+    const next = hasPrevious && draw >= previous ? draw + 1 : draw;
+    lastOpening.current = next;
+    select(next, true);
+
+    try { localStorage.setItem(lastOpeningKey, tracks[next].url); } catch { /* Keep the in-memory history. */ }
+  }
+
   function toggle() {
     if (!audio.current) return;
     if (!audio.current.paused) {
@@ -49,13 +75,14 @@ export function useSoundtrack() {
       audio.current.pause();
     } else {
       pausedByVisitor.current = false;
-      play();
+      if (audio.current.src) play();
+      else start();
     }
   }
 
   return {
     tracks, active, playing, notice, select, toggle,
-    start: () => { if (!pausedByVisitor.current) play(); },
+    start,
     pause: () => audio.current?.pause(),
     element: tracks.length ? <audio ref={audio} preload="none" onPlaying={()=>setPlaying(true)}
       onPause={()=>setPlaying(false)} onError={()=>{setPlaying(false);setNotice('Brano non disponibile. Prova il successivo.');}}
