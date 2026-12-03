@@ -1635,7 +1635,7 @@ const paymentsCollectionLabel = useMemo(() => {
                   <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
                     Elenco prenotazioni
                   </div>
-                  <button type="button" className="sa-text-button" onClick={()=>setActiveTab("attendance")}>Richiedi conferme in cassa</button>
+                  <button type="button" className="sa-text-button" onClick={()=>setActiveTab("attendance")}>Richiedi conferme di presenza</button>
                   
                 </div>
                 <div className="rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-700">

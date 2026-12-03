@@ -2,7 +2,7 @@
 const {formatEmailDate,describeSeats}=require('./email-format.cjs');
 const {calendarUrl}=require('./email-calendar.cjs');
 const {contactUrl}=require('./booking-contact.cjs');
-const {cancellationNoticeHours,reductionDocumentNotice,cashAttendanceNotice}=require('./booking-policy.json');
+const {cancellationNoticeHours,reductionDocumentNotice}=require('./booking-policy.json');
 const {isReduced,ticketGroups}=require('./ticket-pricing.cjs');
 const euro=new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'});
 const {publicUrl,publicOrigin,functionsUrl,venue,address,boxOfficeEmail}=require('./brand.cjs');
@@ -47,7 +47,6 @@ function emailParams(b,bookingId,kind,to,show,managementUrl='') {
     oggetto_email:internal?`${cashLabel} · ${b.showTitle}`:`Prenotazione confermata · ${b.showTitle}`,
     ticket_details:ticketDetails,
     reduction_document_notice:documentNotice,
-    cash_attendance_notice:kind==='customer' && cash && !cashPaid && b.attendanceNoticeAccepted===true ? cashAttendanceNotice : '',
     importo_totale:euro.format((b.amountTotal || 0)/100),
   };
   if (b.source === 'admin_manual' && kind === 'customer') {

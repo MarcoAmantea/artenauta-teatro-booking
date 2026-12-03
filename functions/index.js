@@ -128,7 +128,7 @@ exports.adminAddBooking=callable(async({id,data})=>{
     const {ticketChoices,expectedReducedTopUpCents,...details}=data;
     const choices=normalizeChoices(normalized.seats,ticketChoices);
     const pricing=priceSeats(ctx.show,normalized.seats,choices,paymentMethod,{credit:Boolean(data.accredito),expectedTopUp:expectedReducedTopUpCents});
-    putBooking(ctx,bookingRef,{...details,...pricing,email,attendanceNoticeAccepted:false,seatMapKey:M.layoutId(ctx.show),source:'admin_manual',paymentMethod,pagato:normalized.status!=='manual_unpaid',
+    putBooking(ctx,bookingRef,{...details,...pricing,email,seatMapKey:M.layoutId(ctx.show),source:'admin_manual',paymentMethod,pagato:normalized.status!=='manual_unpaid',
       showTitle:ctx.show.titolo,showDateTime:ctx.show.data,createdAt:FieldValue.serverTimestamp()});
     if(email)ctx.set(ref('emailJobs',id),{customerSent:false,notifyAdmin:false,pending:true,attempts:0});
     return !!email;
@@ -299,9 +299,6 @@ exports.createCashReservation=callable(async input=>{
     M.assertCurrentLayout(ctx.show,input.seatMapKey);
     M.reservationAllowed(ctx.show);
     if(ctx.show.modalitaCassa==='solo-online')M.fail('Per questo spettacolo è richiesto il pagamento online.');
-    const attendanceNoticeAccepted=ctx.show.modalitaCassa==='conferma';
-    if(attendanceNoticeAccepted && input.acceptCashAttendance!==true)
-      M.fail('Leggi e conferma le condizioni della prenotazione con pagamento in cassa.');
     const remaining=M.availability(showId,ctx.show,ctx.claims).onlineBookingRemaining;
     const beyondOnlineLimit=remaining!==null && requested.length>remaining;
     // assign() inside putBooking rejects occupied seats and active Stripe holds.
@@ -309,7 +306,7 @@ exports.createCashReservation=callable(async input=>{
       ...customer,showId,seatMapKey:M.layoutId(ctx.show),showTitle:ctx.show.titolo,
       showDateTime:new Date(M.millis(ctx.show.data)).toISOString(),seats:requested,
       status:'manual_unpaid',pagato:false,paymentMethod:'cash',metodoPagamento:'Cassa',
-      source:'public_cash',beyondOnlineLimit,attendanceNoticeAccepted,...publicPrice(ctx.show,requested,choices,'cash',input),
+      source:'public_cash',beyondOnlineLimit,...publicPrice(ctx.show,requested,choices,'cash',input),
       cancellationNotice:'Puoi disdire fino a '+cancellationNoticeHours+' ore prima dello spettacolo.',
       createdAt:FieldValue.serverTimestamp(),
     });
@@ -407,12 +404,12 @@ exports.retryBookingEmail=callable(async({id})=>{await deliverEmail(db,M.id(id))
 // Checkout expiry is reconciled independently of webhook delivery.
 
 
-// Attendance requests apply only to unpaid cash reservations.
+// Attendance confirmations are independent of seat reservations and payment.
 exports.expireCheckoutHolds=onSchedule({...checkoutEmailOptions,schedule:'every 1 minutes',timeZone:'Europe/Rome',timeoutSeconds:300,retryCount:2,maxInstances:1},()=>lifecycle.sweep());
 const {makeAttendance}=require('./attendance.cjs');
-const attendance=makeAttendance({enabled:process.env.ENABLE_CASH_ATTENDANCE==='true',requirePriorNotice:true,db,store,baseUrl:'https://europe-west1-'+(process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'artenauta-teatro-booking')+'.cloudfunctions.net/confirmCashAttendance'});
+const attendance=makeAttendance({enabled:process.env.ENABLE_CASH_ATTENDANCE==='true',db,store,baseUrl:'https://europe-west1-'+(process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'artenauta-teatro-booking')+'.cloudfunctions.net/confirmCashAttendance'});
 exports.adminRequestCashAttendance=callable(({id})=>attendance.request(id),true,emailOptions);
-exports.adminQueueCashAttendance=callable(({showId})=>attendance.queue(showId),true);
+exports.adminQueueCashAttendance=callable(({showId,scope})=>attendance.queue(showId,scope),true);
 exports.adminListAttendanceRequests=callable(({showId})=>attendance.list(showId),true);
 exports.adminRevokeAttendanceRequest=callable(({id})=>attendance.revoke(id),true);
 exports.confirmCashAttendance=onRequest({invoker:'public'},require('./attendance-http.cjs').handler(attendance));

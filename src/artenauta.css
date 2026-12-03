@@ -251,15 +251,13 @@
   min-width:0;
 }
 .ar-booking-condition strong,.ar-reduction-check strong { display:block; line-height:1.35; }
-.ar-booking-condition p,.ar-booking-accept span > span,.ar-reduction-check span,.ar-reduction-check small {
+.ar-booking-condition p,.ar-reduction-check span,.ar-reduction-check small {
   display:block;
   margin-top:4px;
   font-size:.875rem;
   line-height:1.45;
   color:#e7d5d9;
 }
-.ar-booking-accept { display:flex; align-items:flex-start; gap:10px; cursor:pointer; }
-.ar-booking-accept input { flex:none; width:19px; height:19px; margin:2px 0 0; accent-color:#d82743; }
 .ar-reduction-check {
   display:flex;
   align-items:center;
@@ -285,7 +283,7 @@
   font-weight:700;
 }
 .ar-reduction-check[data-verified="true"] button { border-color:#628e80; background:#253e34; }
-.ar-reduction-check button:focus-visible,.ar-booking-accept input:focus-visible { outline:2px solid #ffc19c; outline-offset:3px; }
+.ar-reduction-check button:focus-visible { outline:2px solid #ffc19c; outline-offset:3px; }
 .ar-reduction-check button:disabled { opacity:.65; }
 .ar-reduction-check [role="alert"] { flex:1 1 100%; color:#ffb6bc; font-size:.875rem; }
 .ar-cash-mode {

@@ -298,25 +298,22 @@ scenario('Stripe groups mixed prices and the webhook preserves them after a tari
   assert.equal(booking.amountTotal,5600);
 });
 
-scenario('cash booking modes enforce consent and preserve verified reduced seats and agreed top-ups',async()=>{
+scenario('cash booking needs no presence consent and preserves verified seats and agreed top-ups',async()=>{
   const showId=await show(),customer={firstName:'Test',lastName:'Local',phone:'39000000000',email:'test@example.com'};
   const data={showId,seats:['A1','A2'],customer,requestId:crypto.randomUUID(),ticketChoices:{A2:'under25'}};
   const save=data=>call('adminSaveShow',{id:showId,data});
   await save({prezzoBase:1500,riduzioniAttive:true,prezzoRidotto:1300,integrazioneRidotti:true,modalitaCassa:'conferma'});
-  await assert.rejects(call('createCashReservation',data,false),/condizioni della prenotazione/);
-  const accepted={...data,acceptCashAttendance:true,expectedReducedTopUpCents:200};
+  const accepted={...data,expectedReducedTopUpCents:200};
   await assert.rejects(call('createCashReservation',{...accepted,expectedReducedTopUpCents:100},false),/condizioni della riduzione/);
   const {bookingId}=await call('createCashReservation',accepted,false);
   const bookingRef=db.collection('prenotazioni').doc(bookingId);
   let booking=(await bookingRef.get()).data();
-  assert.equal(booking.attendanceNoticeAccepted,true);
   assert.equal(booking.seatPrices.A2.topUpCents,200);
   assert.equal(booking.amountTotal,2800);
   const {emailParams}=require('../email-payload.cjs');
   const params=emailParams(booking,bookingId,'customer',customer.email,{});
   assert.match(params.reduction_document_notice,/documento d’identità/);
   assert.match(params.reduction_document_notice,/2,00/);
-  assert.match(params.cash_attendance_notice,/24 ore/);
   const toggle=(seat,verified,admin=true)=>call('adminSetReductionVerified',{id:bookingId,seat,verified},admin);
   await assert.rejects(toggle('A2',true,false),{code:'permission-denied'});
   await assert.rejects(toggle('A1',true),/biglietto ridotto/);

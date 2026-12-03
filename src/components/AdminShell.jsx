@@ -14,7 +14,7 @@ const descriptions = {
   map:'Scegli i posti, compila i dati e conferma la prenotazione.',
   tickets:'Biglietti già compilati: cerca lo spettatore, scarica il PDF o aprilo per stamparlo.',
   bookings:'Cerca uno spettatore e gestisci la sua prenotazione.',
-  attendance:'Richiedi e controlla le conferme per chi ha prenotato con pagamento in cassa.',
+  attendance:'Invia le richieste di presenza e trova gli spettatori da chiamare.',
   events:'Gestisci le date degli spettacoli e aggiungi nuove repliche.',
   payments:'Controlla gli incassi e i pagamenti ancora da registrare.',
   sms:'Prepara un messaggio per gli spettatori dello spettacolo scelto.',

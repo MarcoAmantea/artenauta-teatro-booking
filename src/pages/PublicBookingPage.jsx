@@ -84,7 +84,6 @@ export default function PublicBookingPage({ soundtrack }) {
   const [availabilityError, setAvailabilityError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [paymentPreference, setPaymentMethod] = useState('online');
-  const [acceptedCashAttendance, setAcceptedCashAttendance] = useState(false);
   const [message, setMessage] = useState('');
   const [form, setForm] = useState({
     firstName: '',
@@ -150,7 +149,6 @@ export default function PublicBookingPage({ soundtrack }) {
   useEffect(() => {
     setSelectedSeats([]);
     setTariffs({});
-    setAcceptedCashAttendance(false);
     setPaymentMethod('online');
     setSelectionMode('');
     setSeatCount(1);
@@ -174,7 +172,6 @@ export default function PublicBookingPage({ soundtrack }) {
   const onlineUnavailable = availabilityReady && !availabilityError && !bookingClosed && onlineSelectionExceedsLimit;
   const cashAllowed = selectedShow?.modalitaCassa !== 'solo-online';
   const paymentMethod = cashAllowed ? (onlineUnavailable ? 'cash' : paymentPreference) : 'online';
-  const cashAttendance = paymentMethod === 'cash' && selectedShow?.modalitaCassa === 'conferma';
   const paymentBlocked = paymentMethod === 'online' && onlineSelectionExceedsLimit;
   const effectiveSelectedSeats = useMemo(() => selectedSeats.map(normalizeSeatToken), [selectedSeats]);
   const reductions = hasReductions(selectedShow);
@@ -309,10 +306,6 @@ export default function PublicBookingPage({ soundtrack }) {
       setMessage(cashAllowed ? 'Il limite per il pagamento online è stato raggiunto. Puoi prenotare e pagare in cassa.' : 'I posti acquistabili online non bastano per questa selezione.');
       return;
     }
-    if (cashAttendance && !acceptedCashAttendance) {
-      setMessage('Conferma di aver letto le condizioni per il pagamento in cassa.');
-      return;
-    }
     setLoading(true);
 
     try {
@@ -327,7 +320,6 @@ export default function PublicBookingPage({ soundtrack }) {
         seats: effectiveSelectedSeats,
         ticketChoices,
         expectedReducedTopUpCents: topUpCents,
-        acceptCashAttendance: cashAttendance && acceptedCashAttendance,
         expectedTotalCents: paymentMethod === 'online' ? onlineTotalCents : cashTotalCents,
         customer: form,
       });
@@ -576,11 +568,6 @@ export default function PublicBookingPage({ soundtrack }) {
                 : onlineLimitReached ? 'I posti acquistabili online sono terminati.' : 'Riduci la selezione ai posti ancora acquistabili online.'}</p>}
             </fieldset>
 
-            {cashAttendance && <label className="ar-booking-condition ar-booking-accept">
-              <input type="checkbox" checked={acceptedCashAttendance} required disabled={loading}
-                onChange={event => setAcceptedCashAttendance(event.target.checked)} />
-              <span><strong>Accetto le condizioni di conferma della presenza</strong><span>{bookingPolicy.cashAttendanceNotice}</span></span>
-            </label>}
             {paymentMethod === 'online' && <p className="sa-refund-note"><AlertTriangle size={18} aria-hidden="true" /><span>Una volta completato il pagamento, non è previsto il rimborso.</span></p>}
 
             {message ? (
