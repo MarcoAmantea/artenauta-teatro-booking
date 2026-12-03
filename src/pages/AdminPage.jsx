@@ -57,10 +57,6 @@ const BOOKED_BY_OPTIONS = [
   "Giuseppe Citarella",
   "Marco Amantea",
   "Antonello Ronga",
-  "Gaia Cuccurullo",
-  "Carolina Damiani",
-  "Giuseppe Petti",
-  "Davide Speranza",
 ];
 const OTHER_BOOKER = "other";
 const EMPTY_BOOKING_FORM = {
