@@ -23,6 +23,21 @@ Occorrono la CLI Firebase e Java 21 per il simulatore Firestore.
 3. Da un secondo terminale, imposta `$env:FIRESTORE_EMULATOR_HOST="127.0.0.1:8087"`, `$env:FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"` e `$env:ARTENAUTA_DEMO_PASSWORD` con una password temporanea di almeno 8 caratteri. Esegui `node functions/seed-demo.cjs`.
 4. Riavvia Vite e accedi su `/admin` con `admin@artenauta.example` e la password temporanea. Usa le prenotazioni in cassa per la prova senza Stripe. Gli invii automatici sono spenti finché `ENABLE_EMAILS` non è impostato esplicitamente a `true` sul server.
 
+
+## App Botteghino Diana
+
+L’app ha un ingresso dedicato su `/botteghino/` e condivide le prenotazioni con il pannello Artenauta. È installabile dal browser quando il sito è servito via HTTPS. Per registrare un pagamento o un ritiro serve una connessione attiva.
+
+1. Distribuisci le regole Firestore e tutte le funzioni con `firebase deploy --only "firestore,functions" --project artenauta-teatro`.
+2. Pubblica la nuova build del frontend. Il percorso `/botteghino/` è incluso nell’output `dist`.
+3. Crea un account per ogni operatore in Firebase **Authentication → Utenti → Aggiungi utente**.
+4. In **Admin → Impostazioni → Accessi al Botteghino Diana**, inserisci l’indirizzo dell’account e scegli **Abilita accesso**. Condividi con l’operatore il link **Apri l’app del botteghino**.
+5. Seleziona una replica. Cerca per nome, cognome o posto, oppure tocca una poltrona nella piantina. Da entrambi i punti puoi registrare il pagamento al botteghino, il ritiro o entrambi per il singolo posto.
+
+Se l’abilitazione restituisce un errore di accesso a Firebase Authentication, verifica il permesso di lettura degli utenti per l’account di servizio di adminSetBoxOfficeAccess. Il ruolo [Firebase Authentication Viewer](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth) include il permesso necessario.
+
+L’app mostra solo i dati utili al servizio di sala. Gli account riservati al botteghino non entrano nell’admin e non vedono i recapiti degli spettatori. L’amministratore può revocare l’accesso agli operatori dalle impostazioni. Registrare un pagamento annota un incasso già avvenuto e non addebita la carta dello spettatore. Se occorre correggere una registrazione, usa le azioni già disponibili nel pannello admin. Per un collaudo usa gli emulatori e aggiungi `/botteghino/` all’indirizzo locale di Vite.
+
 ## Piantina
 
 La piantina ufficiale del Teatro Diana contiene 418 poltrone numerate e 3 spazi accessibili in fila L. È definita in functions/diana-official-layout.json ed è usata per tutte le nuove date. Per aggiornare le date precedenti usa **Spettacoli → Attiva piantina ufficiale**. Puoi aggiornare anche una singola data dal suo modulo. Il salvataggio verifica che la data sia libera da prenotazioni, blocchi e pagamenti in corso. Le date precedenti con prenotazioni già registrate restano consultabili in Spettatori. Per accettare nuovi posti occorre liberare la data o crearne una nuova sulla piantina ufficiale. Il frontend e le Cloud Functions devono essere pubblicati assieme per consentire il passaggio.

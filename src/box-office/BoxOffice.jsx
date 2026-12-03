@@ -1,0 +1,374 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { onIdTokenChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert, CreditCard, Download,
+  LogOut, Map as MapIcon, Search, Ticket, Users, X } from 'lucide-react';
+import AuditoriumSeatMap from '../components/AuditoriumSeatMap';
+import { getSeatMapForShow, hasOfficialSeatMap, isAccessibleSeat } from '../lib/seatMaps';
+import { callOffice, office, watchOfficeData } from './backend';
+
+const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const clock = new Intl.DateTimeFormat('it-IT', {
+  timeZone: 'Europe/Rome', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+const compare = new Intl.Collator('it-IT', { numeric: true, sensitivity: 'base' }).compare;
+const time = value => value?.toMillis?.() ?? new Date(value).getTime();
+const seatName = seat => isAccessibleSeat(seat) ? 'PMR ' + seat.slice(-1) : seat;
+const fold = text => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it');
+const emptyError = () => ({ text: '', error: false });
+
+function useAccess() {
+  const [access, setAccess] = useState({ status: office.auth ? 'loading' : 'unconfigured' });
+  useEffect(() => {
+    if (!office.auth) return;
+    let stopWatch;
+    let revision = 0;
+    const stop = onIdTokenChanged(office.auth, async user => {
+      const current = ++revision;
+      stopWatch?.();
+      if (!user) {
+        setAccess({ status: 'login' });
+        return;
+      }
+      try {
+        const { claims } = await user.getIdTokenResult();
+        if (current !== revision) return;
+        if (claims.admin === true) {
+          setAccess({ status: 'allowed', user });
+          return;
+        }
+        stopWatch = watchOfficeData('boxOfficeStaff/' + user.uid, {
+          read: member => setAccess({ status: member ? 'allowed' : 'denied', user }),
+          connection: live => {
+            if (!live) setAccess(previous => previous.status === 'allowed' ? previous : { status: 'offline', user });
+          },
+          error: () => setAccess({ status: 'denied', user }),
+        });
+      } catch {
+        if (current === revision) setAccess({ status: 'offline', user });
+      }
+    });
+    return () => { revision++; stop(); stopWatch?.(); };
+  }, []);
+  return access;
+}
+
+function Login({ status }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setError('');
+    setBusy(true);
+    try {
+      await signInWithEmailAndPassword(office.auth, fields.get('email').trim(), fields.get('password'));
+    } catch (problem) {
+      setError(problem.code === 'auth/network-request-failed' ?
+        'Connessione assente. Controlla la rete e riprova.' :
+        'Accesso non riuscito. Controlla email e password.');
+    } finally { setBusy(false); }
+  }
+
+  return <main className="bo-login-frame">
+    <section className="bo-login">
+      <img src="/logo-compagnia.png" alt="Artenauta Teatro" />
+      <p className="bo-eyebrow">Teatro Comunale Diana</p>
+      <h1>Botteghino</h1>
+      {status === 'login' && <form onSubmit={submit}>
+        <label>Email <input type="email" name="email" autoComplete="username" required /></label>
+        <label>Password <input type="password" name="password" autoComplete="current-password" required /></label>
+        <button className="bo-primary" disabled={busy}>{busy ? 'Accesso in corso…' : 'Accedi'} <ArrowRight size={18} /></button>
+        {error && <p className="bo-error" role="alert">{error}</p>}
+      </form>}
+      {status === 'loading' && <p role="status">Verifica dell’accesso…</p>}
+      {status === 'unconfigured' && <p>Collega Firebase per accedere al botteghino.</p>}
+      {status === 'denied' && <p>Chiedi a un amministratore di Artenauta di abilitare questo account al botteghino.</p>}
+      {status === 'offline' && <p>Connettiti a Internet per verificare l’accesso.</p>}
+      {['denied', 'offline'].includes(status) &&
+        <button type="button" className="bo-quiet" onClick={() => signOut(office.auth)}>Esci dall’account</button>}
+    </section>
+  </main>;
+}
+
+function InstallButton() {
+  const [prompt, setPrompt] = useState(null);
+  const [help, setHelp] = useState(false);
+  const [installed, setInstalled] = useState(() =>
+    window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true);
+  useEffect(() => {
+    function ready(event) { event.preventDefault(); setPrompt(event); }
+    function done() { setInstalled(true); setHelp(false); setPrompt(null); }
+    window.addEventListener('beforeinstallprompt', ready);
+    window.addEventListener('appinstalled', done);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', ready);
+      window.removeEventListener('appinstalled', done);
+    };
+  }, []);
+
+  if (installed) return null;
+  async function install() {
+    if (!prompt) { setHelp(open => !open); return; }
+    await prompt.prompt();
+    setPrompt(null);
+  }
+  return <div className="bo-install">
+    <button type="button" className="bo-quiet" onClick={install}
+      aria-expanded={prompt ? undefined : help} aria-label="Installa app" title="Installa app">
+      <Download size={18} /><span>Installa</span>
+    </button>
+    {help && <p className="bo-install-help" role="status">Apri il menu del browser e scegli «Installa app» o «Aggiungi alla schermata Home».</p>}
+  </div>;
+}
+
+function Dashboard() {
+  const [dates, setDates] = useState(null);
+  const [selected, setSelected] = useState('');
+  const [problem, setProblem] = useState('');
+  const [connection, setConnection] = useState(false);
+  useEffect(() => watchOfficeData('spettacoli', {
+    read: rows => setDates(rows.filter(show => hasOfficialSeatMap(show) && Number.isFinite(time(show.data)))
+      .sort((a, b) => time(a.data) - time(b.data))),
+    connection: setConnection,
+    error: () => setProblem('Programmazione non disponibile. Ricarica l’app per riprovare.'),
+  }), []);
+
+  const latest = dates?.find(show => time(show.data) >= Date.now() - 3 * 60 * 60 * 1000) || dates?.at(-1);
+  const event = dates?.find(show => show.id === selected) || latest;
+  return <>
+    <header className="bo-top"><div className="bo-top-inner">
+      <div className="bo-brand"><img src="/botteghino-icon-192.png" alt="" /><div><span>Teatro Comunale Diana</span><strong>Botteghino</strong></div></div>
+      <div className="bo-top-actions">
+        <InstallButton />
+        <button type="button" className="bo-quiet" aria-label="Esci dal botteghino" title="Esci dal botteghino"
+          onClick={() => signOut(office.auth)}><LogOut size={18} /><span>Esci</span></button>
+      </div>
+    </div></header>
+    <main className="bo-dashboard">
+      <h1 className="bo-sr">Botteghino Teatro Comunale Diana</h1>
+      <div className="bo-event">
+        <label htmlFor="bo-event"><CalendarDays size={18} /> Spettacolo e replica</label>
+        <div className="bo-select">
+          <select id="bo-event" value={event?.id || ''} disabled={!dates?.length} onChange={event => setSelected(event.target.value)}>
+            {!dates?.length && <option value="">{dates ? 'Nessuno spettacolo' : 'Caricamento…'}</option>}
+            {dates?.map(show => <option key={show.id} value={show.id}>{show.titolo} · {clock.format(time(show.data))}</option>)}
+          </select>
+          <ChevronDown size={18} aria-hidden="true" />
+        </div>
+        {event && <p className="bo-event-date">{clock.format(time(event.data))}</p>}
+      </div>
+      {problem && <p className="bo-error" role="alert">{problem}</p>}
+      {!problem && !connection && !dates && <p className="bo-empty" role="status">Connessione alla programmazione…</p>}
+      {event ? <Board key={event.id} show={event} /> :
+        dates && <p className="bo-empty">Gli spettacoli con la piantina ufficiale compariranno qui.</p>}
+    </main>
+  </>;
+}
+
+function stateOf(row) {
+  if (row.subscriber) return ['subscriber', 'Abbonato'];
+  if (row.accredito) return ['credit', 'Accredito'];
+  if (row.status === 'paid') return ['online', 'Pagato online'];
+  if (row.status === 'manual_paid') return ['boxoffice', 'Pagato al botteghino'];
+  return ['unpaid', 'Da pagare'];
+}
+
+function Board({ show }) {
+  const [tab, setTab] = useState('people');
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(24);
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [rows, setRows] = useState(null);
+  const [availability, setAvailability] = useState(null);
+  const [peopleLive, setPeopleLive] = useState(false);
+  const [mapLive, setMapLive] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [failure, setFailure] = useState('');
+  const [activeSeat, setActiveSeat] = useState(null);
+  const [pending, setPending] = useState({});
+  const [feedback, setFeedback] = useState(emptyError);
+  const pendingRef = useRef(new Set());
+
+  useEffect(() => {
+    let stop;
+    let gone = false;
+    const error = () => { if (!gone) setFailure('Impossibile collegarsi allo spettacolo.'); };
+    const stopMap = watchOfficeData('showAvailability/' + show.id, {
+      read: data => setAvailability(data || {}),
+      connection: setMapLive, error,
+    });
+    callOffice('boxOfficeOpenShow', { showId: show.id }).then(() => {
+      if (gone) return;
+      stop = watchOfficeData('boxOfficeShows/' + show.id + '/spectators', {
+        read: setRows, connection: setPeopleLive, error,
+      });
+    }).catch(error);
+    return () => { gone = true; stop?.(); stopMap(); };
+  }, [show.id, attempt]);
+
+  useEffect(() => {
+    if (!feedback.text || feedback.error) return;
+    const timeout = setTimeout(() => setFeedback(emptyError()), 3500);
+    return () => clearTimeout(timeout);
+  }, [feedback]);
+
+  const tickets = useMemo(() => (rows || []).flatMap(row => row.seats.map(seat => ({
+    ...row, seat, seatName: seatName(seat), ...row.tickets[seat], person: [row.firstName, row.lastName].filter(Boolean).join(' '),
+  }))).sort((a, b) => compare(a.lastName, b.lastName) || compare(a.firstName, b.firstName) ||
+    compare(a.seat, b.seat)), [rows]);
+  const bySeat = useMemo(() => new Map(tickets.map(ticket => [ticket.seat, ticket])), [tickets]);
+
+  const search = fold(query.trim());
+  const cashDue = tickets.filter(ticket => stateOf(ticket)[0] === 'unpaid').length;
+  const collected = tickets.filter(ticket => ticket.collected).length;
+  const visible = tickets.filter(ticket => {
+    const matches = fold([ticket.person, ticket.lastName + ' ' + ticket.firstName, ticket.seat, ticket.seatName].join(' '));
+    return (!onlyOpen || !ticket.collected || stateOf(ticket)[0] === 'unpaid') &&
+      search.split(/\s+/).every(word => matches.includes(word));
+  });
+  const live = !failure && peopleLive && mapLive && !!rows;
+
+  const mapData = useMemo(() => {
+    const blocked = availability?.blockedSeats || [];
+    const states = Object.fromEntries(tickets.map(ticket =>
+      [ticket.seat, ticket.collected && !ticket.subscriber ? 'collected' : stateOf(ticket)[0]]));
+    for (const seat of blocked) states[seat] = 'blocked';
+    return {
+      states,
+      reserved: new Set([...(availability?.reservedSeats || []), ...bySeat.keys()]),
+      subscribers: new Set(availability?.subscriberSeats || []),
+      locked: new Set(availability?.lockedSeats || []),
+    };
+  }, [availability, bySeat, tickets]);
+
+  async function confirm(ticket, action) {
+    if (!live || pendingRef.current.has(ticket.seat)) return;
+    pendingRef.current.add(ticket.seat);
+    setPending(previous => ({ ...previous, [ticket.seat]: action }));
+    setFeedback(emptyError());
+    try {
+      await callOffice('boxOfficeConfirm', { showId: show.id, id: ticket.id, seat: ticket.seat, action });
+      const descriptions = { pay: 'Pagamento registrato', collect: 'Ritiro registrato', both: 'Pagamento e ritiro registrati' };
+      setFeedback({ text: descriptions[action] + ' · ' + ticket.seatName, error: false });
+    } catch (error) {
+      setFeedback({ text: error.message || 'Conferma non riuscita. Riprova.', error: true });
+    } finally {
+      pendingRef.current.delete(ticket.seat);
+      setPending(previous => ({ ...previous, [ticket.seat]: '' }));
+    }
+  }
+
+  function retry() {
+    setFailure('');
+    setPeopleLive(false);
+    setMapLive(false);
+    setAttempt(value => value + 1);
+  }
+
+  const active = bySeat.get(activeSeat);
+  return <>
+    <section className="bo-workspace" aria-label="Prenotazioni dello spettacolo">
+      <div className="bo-mode">
+        <div className="bo-nav" role="group" aria-label="Vista">
+          <button type="button" aria-pressed={tab === 'people'} onClick={() => setTab('people')}><Users size={18} /> Spettatori</button>
+          <button type="button" aria-pressed={tab === 'map'} onClick={() => setTab('map')}><MapIcon size={18} /> Piantina</button>
+        </div>
+        <span className="bo-live" data-live={live} role="status"><i />{live ? 'In diretta' : failure ? 'Da ricollegare' : rows ? 'Connessione interrotta' : 'Sincronizzazione…'}</span>
+      </div>
+      {failure ? <div className="bo-empty"><p role="alert">{failure}</p><button className="bo-primary" onClick={retry}>Riprova</button></div> :
+        <>
+          {rows && <div className="bo-metrics">
+            <span><b>{tickets.length}</b> Posti prenotati</span>
+            <span><b>{cashDue}</b> Da pagare</span>
+            <span><b>{collected}</b> Ritirati</span>
+          </div>}
+          {tab === 'people' ? <section className="bo-people" aria-label="Spettatori">
+            <div className="bo-tools">
+              <label className="bo-search">
+                <Search size={20} aria-hidden="true" />
+                <span className="bo-sr">Cerca per nome, cognome o posto</span>
+                <input type="search" placeholder="Nome, cognome o posto" value={query}
+                  onChange={event => { setQuery(event.target.value); setLimit(24); }} />
+              </label>
+              <button type="button" className="bo-filter" aria-pressed={onlyOpen} onClick={() => { setOnlyOpen(value => !value); setLimit(24); }}>Da gestire</button>
+            </div>
+            {rows ? (visible.length ?
+              <ul className="bo-list">{visible.slice(0, limit).map(ticket =>
+                <li key={ticket.seat}><TicketCard ticket={ticket} busy={pending[ticket.seat]} live={live} confirm={confirm} /></li>)}</ul> :
+              <p className="bo-empty">{tickets.length ? 'Nessuno spettatore corrisponde alla ricerca o al filtro.' : 'Ancora nessuna prenotazione per questa replica.'}</p>) :
+              <p className="bo-empty" role="status">Caricamento spettatori…</p>}
+            {visible.length > limit && <button className="bo-more" type="button" onClick={() => setLimit(value => value + 24)}>
+              Mostra altri posti ({visible.length - limit})
+            </button>}
+          </section> : <section className="bo-map-wrap" aria-label="Piantina della sala">
+            <p className="bo-map-note">Tocca un posto per vedere lo spettatore e registrare il pagamento o il ritiro.</p>
+            <AuditoriumSeatMap admin map={getSeatMapForShow(show)} reservedSeats={mapData.reserved}
+              subscriberSeats={mapData.subscribers} lockedSeats={mapData.locked} adminSeatStates={mapData.states}
+              onToggle={setActiveSeat} />
+          </section>}
+        </>}
+    </section>
+    {activeSeat && <SeatDialog seat={activeSeat} ticket={active} state={mapData.states[activeSeat]}
+      locked={mapData.locked.has(activeSeat)} reserved={mapData.reserved.has(activeSeat)} live={live}
+      feedback={feedback} busy={pending[activeSeat]} confirm={confirm} close={() => setActiveSeat(null)} />}
+    {!activeSeat && feedback.text && <div className="bo-feedback" data-error={feedback.error} role={feedback.error ? 'alert' : 'status'}>
+      {feedback.error ? <CircleAlert size={20} /> : <Check size={20} />}
+      <span>{feedback.text}</span>
+      <button type="button" aria-label="Chiudi avviso" onClick={() => setFeedback(emptyError())}><X size={16} /></button>
+    </div>}
+  </>;
+}
+
+function TicketCard({ ticket, live, busy, confirm }) {
+  const [status, caption] = stateOf(ticket);
+  const needsPayment = status === 'unpaid';
+  const needsPickup = !ticket.collected;
+  return <article className="bo-ticket">
+    <div className="bo-ticket-info">
+      <span className="bo-seat">{ticket.seatName}</span>
+      <div className="bo-person">
+        <h3>{ticket.person || 'Spettatore'}</h3>
+        <div className="bo-tags">
+          <span data-state={status}>{caption}</span>
+          <span data-state={needsPickup ? 'uncollected' : 'collected'}>{needsPickup ? 'Da ritirare' : 'Ritirato'}</span>
+          {needsPayment && ticket.amountCents !== null && <strong>{euro.format(ticket.amountCents / 100)}</strong>}
+        </div>
+      </div>
+    </div>
+    {(needsPayment || needsPickup) && <div className="bo-ticket-actions" aria-label={'Operazioni posto ' + ticket.seatName}>
+      {needsPayment && <button type="button" disabled={!live || !!busy} onClick={() => confirm(ticket, 'pay')}>
+        <CreditCard size={16} />{busy === 'pay' ? 'Salvataggio…' : 'Segna pagato'}</button>}
+      {needsPickup && <button type="button" disabled={!live || !!busy} onClick={() => confirm(ticket, 'collect')}>
+        <Ticket size={16} />{busy === 'collect' ? 'Salvataggio…' : 'Segna ritirato'}</button>}
+      {needsPayment && needsPickup &&
+        <button type="button" className="bo-action-both" disabled={!live || !!busy} onClick={() => confirm(ticket, 'both')}>
+          <Check size={16} />{busy === 'both' ? 'Salvataggio…' : 'Paga e ritira'}</button>}
+    </div>}
+  </article>;
+}
+
+function SeatDialog({ seat, ticket, state, locked, reserved, live, busy, confirm, close, feedback }) {
+  const dialog = useRef(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  const description = state === 'blocked' ? 'Posto bloccato' : locked ? 'Pagamento online in corso' :
+    reserved ? 'Posto occupato. Scheda spettatore non ancora disponibile.' : 'Posto libero';
+  return <dialog ref={dialog} className="bo-dialog" aria-labelledby="bo-seat-dialog"
+    onCancel={event => { event.preventDefault(); close(); }}>
+    <div className="bo-dialog-heading">
+      <h2 id="bo-seat-dialog">Posto {seatName(seat)}</h2>
+      <button type="button" className="bo-quiet" autoFocus aria-label="Chiudi scheda posto" onClick={close}><X size={22} /></button>
+    </div>
+    {ticket ? <TicketCard {...{ ticket, live, busy, confirm }} /> : <p>{description}</p>}
+    {feedback.text && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'bo-error' : 'bo-confirmed'}>{feedback.text}</p>}
+  </dialog>;
+}
+
+export default function BoxOffice() {
+  const access = useAccess();
+  return access.status === 'allowed' ? <Dashboard key={access.user.uid} /> : <Login status={access.status} />;
+}

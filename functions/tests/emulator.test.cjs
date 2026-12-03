@@ -80,3 +80,27 @@ scenario('rules: admin claims allow private reads but even admins must use trans
   await assertFails(setDoc(doc(adminDb,'prenotazioni','anything'),{seats:['A1']}));
 });
 
+
+scenario('rules: staff can stream only the limited spectator view and revocation removes access',async()=>{
+  const {assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+  const {collection,doc,getDoc,getDocs,setDoc}=require('firebase/firestore');
+  const uid='fixture-cashier';
+  const showId='fixture-office';
+  const member=db.collection('boxOfficeStaff').doc(uid);
+  await member.set({active:true});
+  await db.collection('boxOfficeShows').doc(showId).collection('spectators').doc('reservation').set({firstName:'Anna'});
+  const staff=rulesEnv.authenticatedContext(uid).firestore();
+  const visitor=rulesEnv.unauthenticatedContext().firestore();
+  const other=rulesEnv.authenticatedContext('other-cashier').firestore();
+  const view=client=>collection(client,'boxOfficeShows',showId,'spectators');
+
+  await assertSucceeds(getDoc(doc(staff,'boxOfficeStaff',uid)));
+  await assertSucceeds(getDocs(view(staff)));
+  await assertFails(getDocs(view(visitor)));
+  await assertFails(getDocs(view(other)));
+  await assertFails(getDoc(doc(staff,'prenotazioni','reservation')));
+  await assertFails(setDoc(doc(staff,'boxOfficeStaff','other-cashier'),{active:true}));
+  await assertFails(setDoc(doc(view(staff),'reservation'),{status:'manual_paid'}));
+  await member.delete();
+  await assertFails(getDocs(view(staff)));
+});

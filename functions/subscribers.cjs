@@ -1,6 +1,7 @@
 'use strict';
 const {createHash}=require('node:crypto');
 const M=require('./model.cjs');
+const {officeShow,spectatorRecord}=require('./box-office.cjs');
 const {isDeepStrictEqual}=require('node:util');
 const titleKey=value=>String(value).normalize('NFKC').trim().replace(/\s+/g,' ').toLocaleLowerCase('it');
 const dateParts=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -32,7 +33,17 @@ function membershipService(db,store,FieldValue){
       if(editing&&!old)M.fail('La scheda è già stata rimossa.');
       const details={firstName:firstName.trim(),lastName:lastName.trim(),...contacts};
       if(old && Object.keys(details).some(key=>details[key]!==old[key])){
-        for(const showId of Object.keys(old.assignments||{}))tx.update(bookingRef(id,showId),details);
+        const showIds=Object.keys(old.assignments||{});
+        const nameChanged=details.firstName!==old.firstName || details.lastName!==old.lastName;
+        const refs=showIds.map(showId=>bookingRef(id,showId));
+        const rows=nameChanged && refs.length ? await tx.getAll(...refs) : [];
+        for(const [index,booking] of refs.entries()) {
+          tx.update(booking,details);
+          if(nameChanged && rows[index].exists) {
+            tx.set(officeShow(db,showIds[index]).collection('spectators').doc(booking.id),
+              spectatorRecord({...rows[index].data(),...details}));
+          }
+        }
       }
       tx.set(ref,{...details,preferredSeat:preferredSeat||'',active},{merge:true});
     });

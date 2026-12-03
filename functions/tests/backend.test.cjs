@@ -332,3 +332,62 @@ scenario('cash booking needs no presence consent and preserves verified seats an
   await call('adminAddBooking',{id:crypto.randomUUID(),data:{showId,seats:['A3'],status:'manual_unpaid'}});
   assert.equal((await call('createCashReservation',accepted,false)).bookingId,bookingId);
 });
+
+scenario('box office: staff registrations are atomic per seat and preserve the original quoted prices',async()=>{
+  const showId=await show(),id=crypto.randomUUID(),staff='cashier-'+id;
+  const auth={uid:staff,token:{}};
+  const action=data=>backend.boxOfficeConfirm.run({data:{showId,id,...data},auth});
+  const phone='555-0123';
+  const email='person@example.test';
+  // A booking created before the dedicated view existed.
+  await db.collection('prenotazioni').doc(id).set({
+    showId,seats:['B1','B2'],status:'manual_unpaid',firstName:'Anna',lastName:'Rossi',
+    phone,email,amountTotal:2800,seatPrices:{B1:{baseCents:1500,amountCents:1500},
+      B2:{baseCents:1300,amountCents:1300}},
+  });
+  await db.collection('seatState').doc(showId).delete();
+  const board=db.collection('boxOfficeShows').doc(showId).collection('spectators');
+  await assert.rejects(backend.boxOfficeOpenShow.run({data:{showId},auth}),{code:'permission-denied'});
+  await assert.rejects(action({seat:'B1',action:'both'}),{code:'permission-denied'});
+  await db.collection('boxOfficeStaff').doc(staff).set({active:true});
+  await backend.boxOfficeOpenShow.run({data:{showId},auth});
+  const originalMirror=(await board.doc(id).get()).data();
+  assert.equal(originalMirror.firstName,'Anna');
+  assert.equal(originalMirror.phone,undefined);
+  assert.equal(originalMirror.email,undefined);
+  assert.equal(originalMirror.tickets.B1.amountCents,1500);
+
+  const first={seat:'B1',action:'both'};
+  await Promise.all([action(first),action(first)]);
+  await action({seat:'B2',action:'collect'});
+  let docs=(await db.collection('prenotazioni').where('showId','==',showId).get()).docs;
+  assert.equal(docs.length,2);
+  assert.equal(docs.reduce((sum,row)=>sum+row.data().amountTotal,0),2800);
+  const a=docs.find(row=>row.data().seats.includes('B1'));
+  const b=docs.find(row=>row.data().seats.includes('B2'));
+  assert.equal(a.data().status,'manual_paid');
+  assert.equal(a.data().ticketCollectedSeats.B1,true);
+  assert.equal(b.data().status,'manual_unpaid');
+  assert.equal(b.data().ticketCollectedSeats.B2,true);
+  assert.deepEqual((await board.doc(a.id).get()).data().tickets.B1,{amountCents:1500,collected:true});
+
+  await action({seat:'B2',action:'pay'});
+  assert.equal((await b.ref.get()).data().ticketCollectedSeats.B2,true);
+  await call('adminSetTicketCollected',{id:b.id,seat:'B2',collected:false});
+  assert.equal((await board.doc(b.id).get()).data().tickets.B2.collected,false);
+  await call('adminRemoveSeat',{id:b.id,seat:'B2'});
+  assert.equal((await board.doc(b.id).get()).exists,false);
+  await assert.rejects(action({seat:'B2',action:'pay'}),/prenotazione è cambiata/);
+  await db.collection('boxOfficeStaff').doc(staff).delete();
+  await assert.rejects(action(first),{code:'permission-denied'});
+});
+
+scenario('box office: a payment confirmation cannot change an online transaction into cash',async()=>{
+  const showId=await show(),id=crypto.randomUUID();
+  await call('adminAddBooking',{id,data:{showId,seats:['C1'],status:'paid'}});
+  await call('boxOfficeConfirm',{showId,id,seat:'C1',action:'both'});
+  const data=(await db.collection('prenotazioni').doc(id).get()).data();
+  assert.equal(data.status,'paid');
+  assert.equal(data.amountTotal,1250);
+  assert.equal(data.ticketCollectedSeats.C1,true);
+});

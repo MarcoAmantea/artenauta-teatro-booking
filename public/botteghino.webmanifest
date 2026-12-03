@@ -1,0 +1,15 @@
+{
+  "id": "/botteghino/",
+  "name": "Botteghino Teatro Diana",
+  "short_name": "Botteghino Diana",
+  "lang": "it",
+  "start_url": "/botteghino/",
+  "scope": "/botteghino/",
+  "display": "standalone",
+  "background_color": "#181015",
+  "theme_color": "#181015",
+  "icons": [
+    { "src": "/botteghino-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/botteghino-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

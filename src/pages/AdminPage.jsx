@@ -1,5 +1,6 @@
 import SubscriberPanel from "../components/SubscriberPanel";
 import SiteSettingsPanel from '../components/SiteSettingsPanel';
+import BoxOfficeAccess from '../components/BoxOfficeAccess';
 import AuditoriumTicketCollection from '../components/AuditoriumTicketCollection';
 import SpectatorDatabase from '../components/SpectatorDatabase';
 import {compareSeatEntries} from '../lib/spectatorDocuments';
@@ -1408,7 +1409,7 @@ const paymentsCollectionLabel = useMemo(() => {
       {selectedShow && !hasOfficialSeatMap(selectedShow) && ['map','bookings','overview','documents','subscribers'].includes(activeTab) && <p className="sa-panel">Per assegnare nuovi posti a questa data, attiva la piantina ufficiale in Spettacoli. Le prenotazioni già registrate sono consultabili in Spettatori.</p>}
       {activeTab === 'overview' && <DashboardOverview show={selectedShow} shows={futureShows} bookings={sortedShowBookings} paymentSummary={paymentSummary} map={seatMap} occupied={occupiedSeatSet} adminSeatStates={adminSeatStates} lockedSeats={lockedSeatSet} loading={!dataLoaded.shows || !dataLoaded.bookings} onNavigate={setActiveTab} onSeat={id => { setActiveTab('map'); handleMapSeatToggle(id); }} />}
       {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
-      {activeTab === 'settings' && <SiteSettingsPanel />}
+      {activeTab === 'settings' && <><SiteSettingsPanel /><BoxOfficeAccess /></>}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
           {activeTab === 'documents' && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!dataLoaded.bookings}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
 {activeTab === 'events' && <><SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);setActiveTab('map');}}/>{selectedShow&&<section className="sa-panel sa-online-policy"><h2>Vendite online · {selectedShow.titolo}</h2><div className="mt-4 flex items-start justify-between gap-3">
@@ -1709,7 +1710,7 @@ const paymentsCollectionLabel = useMemo(() => {
 
               <div className="space-y-3">
                 {filteredBookings.map((entry) => entry.booking.subscriberId ? (
-                  <div key={entry.key} className="ma-subscriber-card"><strong>Posto {entry.seat} · {entry.booking.displayLastName} {entry.booking.displayFirstName}</strong><span>Abbonamento</span><button type="button" onClick={()=>setActiveTab("subscribers")}>Gestisci abbonato</button></div>
+                  <div key={entry.key} className="ma-subscriber-card"><strong>Posto {entry.seat} · {entry.booking.displayLastName} {entry.booking.displayFirstName}</strong><span>Abbonamento</span><AuditoriumTicketCollection show={selectedShow} booking={entry.booking} seat={entry.seat} showPayment={false} /><button type="button" onClick={()=>setActiveTab("subscribers")}>Gestisci abbonato</button></div>
                 ) : (
                   <SwipeBooking
                     onEdit={() => { setSeatBookingModal({ ...entry.booking, selectedSeat: entry.seat }); }}

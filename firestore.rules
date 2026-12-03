@@ -4,6 +4,15 @@ service cloud.firestore {
     function isAdmin() { return request.auth != null && request.auth.token.admin == true; }
     match /spettacoli/{id} { allow read: if true; allow write: if false; }
     match /showAvailability/{id} { allow read: if true; allow write: if false; }
+    match /boxOfficeStaff/{uid} {
+      allow get: if request.auth != null && (isAdmin() || request.auth.uid == uid);
+      allow list, write: if false;
+    }
+    match /boxOfficeShows/{id}/spectators/{booking} {
+      allow read: if request.auth != null && (isAdmin() ||
+        exists(/databases/$(database)/documents/boxOfficeStaff/$(request.auth.uid)));
+      allow write: if false;
+    }
     match /prenotazioni/{id} { allow read: if isAdmin(); allow write: if false; }
     match /subscribers/{id} { allow read: if isAdmin(); allow write: if false; }
     match /bookingCancellations/{id} { allow read: if isAdmin(); allow write: if false; }

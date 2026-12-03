@@ -1,6 +1,7 @@
 'use strict';
 const M=require('./model.cjs');
 const {isDeepStrictEqual}=require('node:util');
+const {officeShow,spectatorRecord}=require('./box-office.cjs');
 // The state document serializes ALL changes for one show. It is never public.
 // Existing data is indexed lazily once; normal operations never scan bookings.
 function makeStore(db,FieldValue) {
@@ -35,9 +36,21 @@ function makeStore(db,FieldValue) {
       }
     }
     const writes=[];
+    const prior = new Map(documents.map(doc => [doc.ref.path,doc.data()]));
+    const mirror = ref => officeShow(db,showId).collection('spectators').doc(ref.id);
     const context={show,showExists:showSnap.exists,claims,docs:documents.map(d=>d.exists?d.data():null),
-      set:(ref,data,options)=>writes.push(()=>options?tx.set(ref,data,options):tx.set(ref,data)),
-      delete:ref=>writes.push(()=>tx.delete(ref)),
+      set:(ref,data,options)=>writes.push(()=>{
+        if (options) tx.set(ref,data,options);
+        else tx.set(ref,data);
+        if (ref.parent.path !== 'prenotazioni') return;
+        const previous = prior.get(ref.path);
+        const record = spectatorRecord(options?.merge ? {...previous,...data} : data);
+        if (!previous || !isDeepStrictEqual(record,spectatorRecord(previous))) tx.set(mirror(ref),record);
+      }),
+      delete:ref=>writes.push(()=>{
+        tx.delete(ref);
+        if (ref.parent.path === 'prenotazioni') tx.delete(mirror(ref));
+      }),
       updateShow:patch=>{Object.assign(show,patch);writes.push(()=>tx.set(showRef,patch,{merge:true}));}};
     function commit(){
       const payload=M.availability(showId,show,claims);

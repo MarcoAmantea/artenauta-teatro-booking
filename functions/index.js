@@ -4,6 +4,8 @@ const {onCall,onRequest,HttpsError}=require('firebase-functions/v2/https');
 const {setGlobalOptions}=require('firebase-functions/v2');
 const {initializeApp,deleteApp}=require('firebase-admin/app');
 const {getFirestore,Timestamp,FieldValue,FieldPath}=require('firebase-admin/firestore');
+const {getAuth}=require('firebase-admin/auth');
+const {officeShow,officeMember,spectatorRecord}=require('./box-office.cjs');
 const Stripe=require('stripe');
 const crypto=require('node:crypto');
 const {HOLD_MS,deadline,makeLifecycle}=require('./checkout-lifecycle.cjs');
@@ -43,12 +45,12 @@ function putBooking(ctx,bookingRef,data) {
   M.assign(ctx.claims,booking.seats,{type:'booking',id:bookingRef.id,online:booking.status==='paid'});
   ctx.set(bookingRef,{...booking,posto:booking.seats[0]});
 }
-async function withBooking(id,operation) {
+async function withBooking(id,operation,{allowSubscriber=false}={}) {
   const bookingRef=ref('prenotazioni',id),snapshot=await bookingRef.get();
   if(!snapshot.exists)M.fail('Prenotazione inesistente');
   return store.mutate(snapshot.data().showId,[bookingRef],ctx=>{
     if(!ctx.docs[0])M.fail('Prenotazione già rimossa');
-    if(ctx.docs[0].subscriberId)M.fail('Gestisci questo posto nella sezione Abbonati.');
+    if(ctx.docs[0].subscriberId && !allowSubscriber)M.fail('Gestisci questo posto nella sezione Abbonati.');
     return operation(ctx,bookingRef,M.normalizeBooking(ctx.docs[0]));
   });
 }
@@ -111,7 +113,7 @@ exports.adminSetSeatBlocked=callable(({showId,seat,blocked,seatMapKey})=>{
 
 exports.adminDeleteShow=callable(async({id})=>store.mutate(id,[],ctx=>{
   if(Object.keys(ctx.claims).length)M.fail('Ci sono prenotazioni o pagamenti in corso. Nascondi lo spettacolo se non vuoi mostrarlo.');
-  ctx.delete(ref('spettacoli',id));ctx.delete(ref('seatState',id));ctx.delete(ref('showAvailability',id));return {id,deleted:true};
+  ctx.delete(ref('spettacoli',id));ctx.delete(ref('seatState',id));ctx.delete(ref('showAvailability',id));ctx.delete(officeShow(db,id));return {id,deleted:true};
 }),true);
 exports.adminAddBooking=callable(async({id,data})=>{
   const bookingRef=ref('prenotazioni',id);
@@ -142,7 +144,7 @@ exports.adminSetTicketCollected=callable(({id,seat,collected})=>{
   if(!M.isAuditorium(ctx.show))M.fail('Il ritiro biglietti è disponibile solo per l’Auditorium.');
   if(!booking.seats.includes(String(seat)))M.fail('Posto non presente');
   ctx.set(bookingRef,{...booking,ticketCollectedSeats:{...(booking.ticketCollectedSeats||{}),[String(seat)]:collected}});return {ok:true};
- });
+ },{allowSubscriber:true});
 },true);
 exports.adminSetReductionVerified=callable(({id,seat,verified})=>{
   if(typeof verified!=='boolean'||typeof seat!=='string')M.fail('Esito della verifica non valido.');
@@ -165,62 +167,144 @@ exports.adminRemoveSeat=callable(({id,seat})=>withBooking(id,(ctx,bookingRef,boo
   else putBooking(ctx,bookingRef,{...booking,seats:remaining,...priceSubset(booking,remaining)});
   return {ok:true};
 }),true);
+function changeSeatPayment(ctx,bookingRef,booking,seat,nextStatus,accredito,splitRef,ticketCollected) {
+  const retainCollection = typeof ticketCollected === 'boolean';
+  if (!booking.seats.includes(seat)) M.fail('Posto non presente');
+  if (booking.status === nextStatus && Boolean(booking.accredito) === accredito) return {ok:true};
+
+  const remaining = booking.seats.filter(s => s !== seat);
+  const remainingPrice = priceSubset(booking, remaining);
+  const unit = (booking.amountTotal || 0) - remainingPrice.amountTotal;
+  const captured = booking.seatPrices?.[seat];
+  const online = nextStatus === 'paid';
+  const paymentMethod = online ? 'online' : 'cash';
+  const wasOnline = booking.status === 'paid';
+  const originalUnitPriceCents = captured?.baseCents || booking.originalUnitPriceCents
+    || (wasOnline && unit > 0 ? unit : ctx.show.prezzoBase);
+  const pricing = ticketPrice(originalUnitPriceCents, 1, paymentMethod);
+  if (accredito) pricing.amountTotal=0;
+  else if (!booking.accredito && wasOnline === online) pricing.amountTotal=unit;
+  if (captured) {
+    const price={...captured, amountCents:pricing.amountTotal};
+    if (accredito) delete price.reductionVerified;
+    pricing.seatPrices={[seat]:price};
+  }
+  const collected = {...booking.ticketCollectedSeats};
+  delete collected[seat];
+
+  const updated = {
+    ...booking,
+    ...pricing,
+    seats: [seat],
+    status: nextStatus,
+    accredito,
+    pagato: online || nextStatus === 'manual_paid',
+    paymentMethod,
+    metodoPagamento: accredito ? 'Accredito' : online ? 'Online' : 'Cassa',
+    ticketCollectedSeats: retainCollection ? {[seat]:ticketCollected} : {},
+  };
+
+  if (booking.seats.length === 1) {
+    putBooking(ctx, bookingRef, updated);
+  } else {
+    putBooking(ctx, bookingRef, {
+      ...booking,
+      seats: remaining,
+      ...remainingPrice,
+      ticketCollectedSeats: collected,
+    });
+    putBooking(ctx, splitRef, {...updated, source:'admin_split_payment_status'});
+  }
+  return {ok:true};
+}
+
 exports.adminSetSeatPayment=callable(({id,seat,status})=>{
   const accredito = status === 'credit';
   if (!accredito && !M.statuses.has(status)) M.fail('Stato non valido');
   const nextStatus = accredito ? 'manual_unpaid' : status;
   const splitRef = db.collection('prenotazioni').doc();
+  return withBooking(id,(ctx,bookingRef,booking)=>changeSeatPayment(ctx,bookingRef,booking,seat,nextStatus,accredito,splitRef));
+},true);
 
-  return withBooking(id, (ctx, bookingRef, booking) => {
-    if (!booking.seats.includes(seat)) M.fail('Posto non presente');
-    if (booking.status === nextStatus && Boolean(booking.accredito) === accredito) return {ok:true};
+exports.adminSetBoxOfficeAccess=callable(async({email,allowed})=>{
+  if(typeof email!=='string' || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || typeof allowed!=='boolean')M.fail('Indirizzo email non valido.');
+  const user=await getAuth().getUserByEmail(email.trim()).catch(error=>{
+    if(error.code==='auth/user-not-found')M.fail('Crea prima l’utente in Firebase Authentication.');
+    throw error;
+  });
+  const member=officeMember(db,user.uid);
+  if(allowed) {
+    if(user.disabled)M.fail('Questo account è disabilitato.');
+    await member.set({grantedAt:FieldValue.serverTimestamp()});
+  } else {
+    await member.delete();
+  }
+  return {allowed};
+},true);
 
-    const remaining = booking.seats.filter(s => s !== seat);
-    const remainingPrice = priceSubset(booking, remaining);
-    const unit = (booking.amountTotal || 0) - remainingPrice.amountTotal;
-    const captured = booking.seatPrices?.[seat];
-    const online = nextStatus === 'paid';
-    const paymentMethod = online ? 'online' : 'cash';
-    const wasOnline = booking.status === 'paid';
-    const originalUnitPriceCents = captured?.baseCents || booking.originalUnitPriceCents
-      || (wasOnline && unit > 0 ? unit : ctx.show.prezzoBase);
-    const pricing = ticketPrice(originalUnitPriceCents, 1, paymentMethod);
-    if (accredito) pricing.amountTotal=0;
-    else if (!booking.accredito && wasOnline === online) pricing.amountTotal=unit;
-    if (captured) {
-      const price={...captured, amountCents:pricing.amountTotal};
-      if (accredito) delete price.reductionVerified;
-      pricing.seatPrices={[seat]:price};
+function boxOffice(handler) {
+  return onCall(async request=>{
+    if(!request.auth)throw new HttpsError('unauthenticated','Accedi al botteghino.');
+    try {
+      return await handler(request.data || {},request.auth);
+    } catch(error) {
+      if(error instanceof HttpsError)throw error;
+      throw new HttpsError('failed-precondition',error.message || 'Operazione non disponibile.');
     }
-    const collected = {...booking.ticketCollectedSeats};
-    delete collected[seat];
+  });
+}
 
-    const updated = {
-      ...booking,
-      ...pricing,
-      seats: [seat],
-      status: nextStatus,
-      accredito,
-      pagato: online || nextStatus === 'manual_paid',
-      paymentMethod,
-      metodoPagamento: accredito ? 'Accredito' : online ? 'Online' : 'Cassa',
-      ticketCollectedSeats: {},
-    };
+async function requireBoxOffice(tx,auth) {
+  if(auth.token.admin===true)return;
+  if(!(await tx.get(officeMember(db,auth.uid))).exists)
+    throw new HttpsError('permission-denied','Accesso al botteghino richiesto.');
+}
 
-    if (booking.seats.length === 1) {
-      putBooking(ctx, bookingRef, updated);
-    } else {
-      putBooking(ctx, bookingRef, {
-        ...booking,
-        seats: remaining,
-        ...remainingPrice,
-        ticketCollectedSeats: collected,
-      });
-      putBooking(ctx, splitRef, {...updated, source:'admin_split_payment_status'});
+exports.boxOfficeOpenShow=boxOffice(({showId},auth)=>db.runTransaction(async tx=>{
+  await requireBoxOffice(tx,auth);
+  const board=officeShow(db,M.id(showId));
+  const [event,ready]=await tx.getAll(ref('spettacoli',showId),board);
+  if(!event.exists)M.fail('Spettacolo non disponibile.');
+  M.assertCurrentLayout(event.data(),M.officialLayoutId);
+  if(!ready.exists) {
+    const room=await store.prepare(tx,showId,[]);
+    const bookings=await tx.get(db.collection('prenotazioni').where('showId','==',showId));
+    for(const entry of bookings.docs)tx.set(board.collection('spectators').doc(entry.id),spectatorRecord(entry.data()));
+    tx.set(board,{ready:true});
+    room.commit();
+  }
+  return {ready:true};
+}));
+
+exports.boxOfficeConfirm=boxOffice(({showId,id,seat,action},auth)=>{
+  if(typeof seat!=='string' || !['pay','collect','both'].includes(action))M.fail('Azione non valida.');
+  const original=ref('prenotazioni',id);
+  const splitId=crypto.createHash('sha256').update(id+':'+seat).digest('hex');
+  const splitRef=ref('prenotazioni','diana_'+splitId);
+  return db.runTransaction(async tx=>{
+    await requireBoxOffice(tx,auth);
+    const room=await store.prepare(tx,showId,[original,splitRef]);
+    const ctx=room.context;
+    M.assertCurrentLayout(ctx.show,M.officialLayoutId);
+    M.seatsForShow(ctx.show,[seat]);
+    const match=ctx.claims[seat];
+    const currentRef=match?.type==='booking' &&
+      (match.id===original.id ? original : match.id===splitRef.id ? splitRef : null);
+    const row=currentRef===original ? ctx.docs[0] : ctx.docs[1];
+    if(!currentRef || row?.showId!==showId || !M.normalizeBooking(row).seats.includes(seat))
+      M.fail('La prenotazione è cambiata. Seleziona di nuovo il posto.');
+    const booking=M.normalizeBooking(row);
+    const collect=action!=='pay';
+    const alreadyCollected=booking.ticketCollectedSeats?.[seat]===true;
+    if(action!=='collect' && !booking.accredito && !booking.subscriberId && booking.status==='manual_unpaid') {
+      changeSeatPayment(ctx,currentRef,booking,seat,'manual_paid',false,splitRef,collect || alreadyCollected);
+    } else if(collect && !alreadyCollected) {
+      ctx.set(currentRef,{...booking,ticketCollectedSeats:{...booking.ticketCollectedSeats,[seat]:true}});
     }
+    room.commit();
     return {ok:true};
   });
-},true);
+});
 
 function cancellationUrl(lock){const url=new URL(process.env.CHECKOUT_CANCEL_URL);url.searchParams.set('checkout_cancel',lock.id);if(lock.venueId)url.searchParams.set('teatro',lock.venueId);return url.toString();}
 function sessionParams(lock) {
