@@ -53,18 +53,14 @@ const PAYMENT_OPTIONS = [
   { value: "paid", label: "Pagato online" },
 ];
 const BOOKED_BY_OPTIONS = [
-  "Marco",
-  "Carmine",
-  "Valeria",
-  "Luigi",
-  "Alessandro",
-  "Elisabetta",
-  "Monica",
-  "Alessia",
-  "Cristina",
-  "Enzo",
-  "Rosa",
-  "Rosalba",
+  "Simona Tortora",
+  "Giuseppe Citarella",
+  "Marco Amantea",
+  "Antonello Ronga",
+  "Gaia Cuccurullo",
+  "Carolina Damiani",
+  "Giuseppe Petti",
+  "Davide Speranza",
 ];
 const TABS = [
   {
