@@ -41,7 +41,7 @@ import autoTable from "jspdf-autotable";
 import AdminLoginGate from "../components/AdminLoginGate";
 import { useAdminAuth } from "../context/AdminAuthContext";
 import SeatMap, { auditoriumBookingSeatStatus } from "../components/AdminSeatMap";
-import { AdminShell, DashboardOverview, RevenueBreakdown, EventTimeline, SwipeBooking } from "../components/AdminDashboard";
+import { AdminShell, DashboardOverview, RevenueBreakdown } from "../components/AdminDashboard";
 import "../admin-premium.css";
 import "../admin-cinema.css";
 import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, getSeatPlan, isAccessibleSeat } from "../lib/seatMaps";
@@ -62,6 +62,18 @@ const BOOKED_BY_OPTIONS = [
   "Giuseppe Petti",
   "Davide Speranza",
 ];
+const OTHER_BOOKER = "other";
+const EMPTY_BOOKING_FORM = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  phone: "",
+  seats: "",
+  paymentStatus: "manual_unpaid",
+  accredito: false,
+  prenotatoDa: "",
+  nomeAltroPrenotante: "",
+};
 const TABS = [
   {
     key: "map",
@@ -542,16 +554,7 @@ export default function AdminPage() {
   const [onlineLimitDraft, setOnlineLimitDraft] = useState('');
   const [savingOnlineLimit, setSavingOnlineLimit] = useState(false);
 
-  const [form, setForm] = useState({
-    firstName: "",
-    lastName: "",
-    email: "",
-    phone: "",
-    seats: "",
-    paymentStatus: "manual_unpaid",
-    accredito: false,
-    prenotatoDa: "",
-  });
+  const [form, setForm] = useState(EMPTY_BOOKING_FORM);
 
   useEffect(() => {
     setSnapshotLocali(readLocalSnapshots());
@@ -1024,16 +1027,7 @@ const paymentsCollectionLabel = useMemo(() => {
 
   function resetForm() {
     setSeatTariffs({});
-    setForm({
-      firstName: "",
-      lastName: "",
-      email: "",
-      phone: "",
-      seats: "",
-      paymentStatus: "manual_unpaid",
-      accredito: false,
-      prenotatoDa: "Admin",
-    });
+    setForm(EMPTY_BOOKING_FORM);
     setSeatDrafts([]);
   }
 
@@ -1062,6 +1056,12 @@ const paymentsCollectionLabel = useMemo(() => {
       return;
     }
 
+    const prenotatoDa = (form.prenotatoDa === OTHER_BOOKER ? form.nomeAltroPrenotante : form.prenotatoDa).trim();
+    if (!prenotatoDa) {
+      setMessage("Indica chi sta registrando la prenotazione.");
+      return;
+    }
+
     const ticketChoices=selectedTariffs(selectedShow, seats, form.accredito ? {} : seatTariffs);
     setSaving(true);
     setSaveFeedback({phase:"pending",title:"Aggiungiamo lo spettatore…",detail:selectedShow.titolo});
@@ -1084,7 +1084,7 @@ const paymentsCollectionLabel = useMemo(() => {
         phone: form.phone,
         telefono: form.phone,
         accredito: !!form.accredito,
-        prenotatoDa: form.prenotatoDa || "Admin",
+        prenotatoDa,
         status: form.paymentStatus,
         pagato: form.paymentStatus === "manual_paid" || form.paymentStatus === "paid",
         createdAt: new Date().toISOString(),
@@ -1586,21 +1586,29 @@ const paymentsCollectionLabel = useMemo(() => {
                     ))}
                   </select></label>
 
-                  <div className="grid gap-2">
-                    <label className="sa-field"><span>Prenotato da</span><input aria-label="Prenotato da"
-                      name="prenotatoDa"
-                      list="prenotato-da-options"
-                      value={form.prenotatoDa}
+                  <label className="sa-field"><span>Prenotato da</span><select
+                    name="prenotatoDa"
+                    value={form.prenotatoDa}
+                    onChange={setFormValue}
+                    required
+                    className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
+                  >
+                    <option value="">Seleziona un operatore</option>
+                    {BOOKED_BY_OPTIONS.map((name) => (
+                      <option key={name} value={name}>{name}</option>
+                    ))}
+                    <option value={OTHER_BOOKER}>Altro nome</option>
+                  </select></label>
+                  {form.prenotatoDa === OTHER_BOOKER && (
+                    <label className="sa-field"><span>Nome di chi registra la prenotazione</span><input
+                      name="nomeAltroPrenotante"
+                      value={form.nomeAltroPrenotante}
                       onChange={setFormValue}
-                      placeholder="Prenotato da"
+                      placeholder="Nome e cognome"
+                      required
                       className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
                     /></label>
-                    <datalist id="prenotato-da-options">
-                      {BOOKED_BY_OPTIONS.map((name) => (
-                        <option key={name} value={name} />
-                      ))}
-                    </datalist>
-                  </div>
+                  )}
 
                   <label className="inline-flex items-center gap-3 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-sm font-semibold text-neutral-700">
                     <input
@@ -1659,15 +1667,14 @@ const paymentsCollectionLabel = useMemo(() => {
               <RevenueBreakdown summary={paymentSummary} />
 
               <div className="grid gap-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-                  <label className="sa-field"><span>Cerca nome, posto, telefono o codice</span><input aria-label="Cerca nome, posto, telefono o codice"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Cerca nome, posto, telefono o codice"
-                    className="w-full rounded-2xl border border-neutral-200 bg-white py-3 pl-10 pr-4 text-sm text-neutral-950 outline-none focus:border-red-500"
-                  /></label>
-                </div>
+                <label className="sa-field">
+                  <span>Cerca spettatore</span>
+                  <span className="sa-spectator-search">
+                    <Search size={17} aria-hidden="true" />
+                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Nome, posto, telefono o codice" />
+                  </span>
+                </label>
 
                 <div className="flex flex-wrap gap-2">
                   <ChipButton active={paymentFilter === "all"} onClick={() => setPaymentFilter("all")}>
@@ -1704,75 +1711,42 @@ const paymentsCollectionLabel = useMemo(() => {
                 />
               </details>
 
-              <div className="space-y-3">
-                {filteredBookings.map((entry) => entry.booking.subscriberId ? (
-                  <div key={entry.key} className="ma-subscriber-card"><strong>Posto {entry.seat} · {entry.booking.displayLastName} {entry.booking.displayFirstName}</strong><span>Abbonamento</span><AuditoriumTicketCollection show={selectedShow} booking={entry.booking} seat={entry.seat} showPayment={false} /><button type="button" onClick={()=>setActiveTab("subscribers")}>Gestisci abbonato</button></div>
-                ) : (
-                  <SwipeBooking
-                    onEdit={() => { setSeatBookingModal({ ...entry.booking, selectedSeat: entry.seat }); }}
-                    onRemove={() => setRemoveBookingModal({ ...entry.booking, selectedSeat: entry.seat })}
-                    key={entry.key}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => { setSeatBookingModal({ ...entry.booking, selectedSeat: entry.seat }); }}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-
-                        setSeatBookingModal({ ...entry.booking, selectedSeat: entry.seat });
-                      }
-                    }}
-                    className="cursor-pointer rounded-[22px] border border-neutral-200 bg-neutral-50 p-4 transition hover:border-red-200 hover:bg-red-50/40"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-base font-black text-neutral-950">
-                          Posto {entry.seat}
-                          {entry.booking.beyondOnlineLimit && <span className="block text-sm font-semibold">Oltre limite online</span>}
-                        </div>
-                        <div className="mt-1 text-sm font-bold text-neutral-800">
-                          {entry.booking.displayFirstName} {entry.booking.displayLastName}
-                        </div>
-                        <div className="mt-1 text-xs text-neutral-500">
-                          Telefono: {entry.booking.displayPhone || "-"}
-                        </div>
-                        <div className="mt-1 text-xs text-neutral-500">
-                          Prenotato da: {entry.booking.displayBookedBy || "-"}
-                        </div>
+              <div className="sa-spectator-list">
+                {filteredBookings.map(({ key, booking, seat }) => (
+                  <article key={key} className="sa-spectator-card">
+                    <header className="sa-spectator-heading">
+                      <div className="sa-spectator-person">
+                        <span className="sa-spectator-seat">Posto {seat}</span>
+                        <h3>{booking.displayFirstName} {booking.displayLastName}</h3>
                       </div>
-
-                      <span className="sa-spectator-payment" data-payment={spectatorCategory(entry.booking)}>
-                        {getPaymentLabel(entry.booking)}
+                      <span className="sa-spectator-payment" data-payment={spectatorCategory(booking)}>
+                        {getPaymentLabel(booking)}
                       </span>
+                    </header>
+                    <dl className="sa-spectator-meta">
+                      {booking.displayPhone && <div><dt>Telefono</dt><dd>{booking.displayPhone}</dd></div>}
+                      {booking.displayBookedBy && <div><dt>Prenotato da</dt><dd>{booking.displayBookedBy}</dd></div>}
+                      {booking.beyondOnlineLimit && <div><dt>Posto oltre il limite online</dt></div>}
+                    </dl>
+                    <AuditoriumTicketCollection show={selectedShow} booking={booking} seat={seat}
+                      showPayment={!booking.subscriberId} />
+                    <ReductionCheck booking={booking} seat={seat} onSaved={applyReductionVerification} />
+                    <div className="sa-spectator-actions">
+                      {booking.subscriberId ? (
+                        <button type="button" onClick={() => setActiveTab("subscribers")}>Gestisci abbonato</button>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => setSeatBookingModal({ ...booking, selectedSeat: seat })}>
+                            <CreditCard size={16} aria-hidden="true" /> Gestisci pagamento
+                          </button>
+                          <button type="button" className="sa-spectator-remove"
+                            onClick={() => setRemoveBookingModal({ ...booking, selectedSeat: seat })}>
+                            <Trash2 size={16} aria-hidden="true" /> Rimuovi posto
+                          </button>
+                        </>
+                      )}
                     </div>
-
-                    <ReductionCheck booking={entry.booking} seat={entry.seat} onSaved={applyReductionVerification} />
-                    <AuditoriumTicketCollection show={selectedShow} booking={entry.booking} seat={entry.seat}/>
-                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-
-                          setSeatBookingModal({ ...entry.booking, selectedSeat: entry.seat });
-                        }}
-                        className="inline-flex items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-white px-3 py-2.5 text-xs font-bold text-neutral-700 hover:border-red-200 hover:bg-red-50"
-                      >
-                        <CreditCard className="h-4 w-4" />
-                        Gestisci pagamento
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); setRemoveBookingModal({ ...entry.booking, selectedSeat: entry.seat }); }}
-                        className="inline-flex items-center justify-center gap-2 rounded-2xl border border-red-200 bg-red-500/10 px-3 py-2.5 text-xs font-bold text-red-700"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                        Rimuovi posto
-                      </button>
-                    </div>
-                  </SwipeBooking>
+                  </article>
                 ))}
 
                 {!filteredBookings.length ? (

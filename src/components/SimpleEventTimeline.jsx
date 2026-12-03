@@ -12,7 +12,12 @@ const date=v=>v?.toDate?.()||new Date(v?.seconds?v.seconds*1000:v);
 const inputDate=v=>{const d=date(v);return Number.isNaN(+d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
 export default function SimpleEventTimeline({shows,onSelect,venueId}){
  const [draft,setDraft]=useState(null),[feedback,setFeedback]=useState(null),[deleting,setDeleting]=useState(null),[busy,setBusy]=useState(false),[uploading,setUploading]=useState(false),[error,setError]=useState('');const editor=useRef(null);
- useEffect(()=>{if(draft){editor.current?.scrollIntoView({block:'start',behavior:'smooth'});editor.current?.querySelector('[name="showTitle"]')?.focus({preventScroll:true});}},[draft?.key]);
+ useEffect(() => {
+  if (!draft?.key) return;
+  const form = editor.current;
+  form?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  form?.elements.showTitle.focus({ preventScroll: true });
+ }, [draft?.key]);
  function edit(show={},copy=false){
   setError('');
   const prezzoBase=show.prezzoBase??pricingPolicy.defaultFullPriceCents;
@@ -48,33 +53,232 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
    setFeedback({phase:skipped.length?'error':'success',title:'Date aggiornate: '+updated,detail:skipped.join('\n')||'La piantina ufficiale è pronta.'});
   }finally{setBusy(false);}
  }
- return <section className="sa-panel sa-timeline"><div className="sa-panel-heading"><div><h2>Programmazione</h2><p>Crea uno spettacolo o gestisci una data.</p></div><button className="sa-primary" onClick={()=>edit()}>Nuovo spettacolo</button>{previousDates.length>0&&<button type="button" className="sa-secondary" disabled={busy} onClick={confirmOfficialMap}>Attiva piantina ufficiale</button>}</div><div className="sa-event-list">{shows.map(show=><div key={show.id}><CalendarDays size={20}/><span><strong>{show.titolo}</strong><small>{date(show.data).toLocaleString('it-IT')} · {show.prenotazioniChiuse?'Online chiuso':'Online aperto'}</small></span><button onClick={()=>onSelect(show.id)}>Gestisci posti</button><button onClick={()=>edit(show)}>Modifica</button><button onClick={()=>edit(show,true)}><Copy size={16}/> Aggiungi replica</button><button onClick={()=>{setDeleting(show);setFeedback({phase:'confirm',title:'Eliminare '+show.titolo+'?',detail:'Consentito solo senza prenotazioni o pagamenti in corso.'});}}><Trash2 size={16}/> Elimina spettacolo</button></div>)}</div>{!shows.length&&<p className="sa-empty">Nessuno spettacolo. Aggiungi la prima data.</p>}
- {draft&&<form ref={editor} className="sa-event-editor" onSubmit={save}><h3>{draft.id?'Modifica spettacolo':draft.copy?'Nuova replica':'Nuovo spettacolo'}</h3><label>Titolo<input name="showTitle" value={draft.title} required maxLength={280} onChange={e=>setDraft({...draft,title:e.target.value})}/></label><label>Data e ora<input type="datetime-local" value={draft.date} required onChange={e=>setDraft({...draft,date:e.target.value})}/></label><div className="sa-poster-editor"><label>Locandina<span className="sa-poster-picker"><UploadCloud size={28}/><strong>{uploading?'Preparazione locandina…':'Scegli la locandina dal computer o dal telefono'}</strong><small>{posterFileHint}</small><input type="file" accept={posterFileAccept} disabled={uploading||busy} onChange={async e=>{const f=e.target.files?.[0];if(!f)return;e.target.value='';setUploading(true);setError('');try{const poster=await preparePoster(f);setDraft(d=>({...d,poster,posterRemoved:false}));}catch(e){setError(e.message);}finally{setUploading(false);}}}/></span>{draft.poster&&<img className="sa-poster-preview" src={draft.poster} alt="Anteprima locandina"/>}</label>{draft.poster?<button type="button" className="sa-remove-poster" disabled={busy||uploading} onClick={()=>{setDraft(d=>({...d,poster:'',posterRemoved:true}));const input=editor.current?.querySelector('input[type="file"]');if(input)input.value='';}}><Trash2 size={18} aria-hidden="true"/> Rimuovi locandina</button>:<small role="status">{draft.posterRemoved?'Locandina rimossa dalla bozza. Premi Salva spettacolo per confermare.':'Nessuna locandina selezionata.'}</small>}</div>
- <fieldset className="ar-show-tariffs">
-   <legend>Tariffe biglietti</legend>
-   <div className="ar-show-prices">
-     <label>{draft.reductions?'Intero in cassa (€)':'Prezzo unico in cassa (€)'}
-       <input inputMode="decimal" value={draft.price} required onChange={e=>setDraft({...draft,price:e.target.value})}/>
-     </label>
-     {draft.reductions && <label>Ridotto under 25 e over 65 (€)
-       <input inputMode="decimal" value={draft.reducedPrice} required onChange={e=>setDraft({...draft,reducedPrice:e.target.value})}/>
-     </label>}
+ async function uploadPoster(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  event.target.value = '';
+  const key = draft.key;
+  setUploading(true);
+  setError('');
+  try {
+   const poster = await preparePoster(file);
+   setDraft(current => current?.key === key ? { ...current, poster, posterRemoved: false } : current);
+  } catch (problem) {
+   setError(problem.message);
+  } finally {
+   setUploading(false);
+  }
+ }
+
+ return (
+  <section className="sa-panel sa-timeline">
+   <div className="sa-panel-heading">
+    <div><h2>Programmazione</h2><p>Crea uno spettacolo o gestisci una data.</p></div>
+    <div className="sa-show-tools">
+     <button type="button" className="sa-primary" disabled={busy || uploading} onClick={() => edit()}>
+      Nuovo spettacolo
+     </button>
+     {previousDates.length > 0 && (
+      <button type="button" className="sa-secondary" disabled={busy || uploading} onClick={confirmOfficialMap}>
+       Attiva piantina ufficiale
+      </button>
+     )}
+    </div>
    </div>
-   <label className="sa-check-line"><input type="checkbox" checked={draft.reductions}
-     onChange={e=>setDraft({...draft,reductions:e.target.checked})}/>Offri riduzioni under 25 e over 65</label>
-   {draft.reductions && <label className="sa-check-line">
-     <input type="checkbox" checked={draft.reductionTopUp} onChange={e=>setDraft({...draft,reductionTopUp:e.target.checked})}/>
-     <span>Consenti l’integrazione al botteghino<small>Se lo spettatore non ha diritto al ridotto, il botteghino può chiedere la differenza. L’avviso compare prima della conferma.</small></span>
-   </label>}
-   <small>Gli acquisti online includono 0,50 € in più per biglietto.</small>
- </fieldset>
- <label>Modalità di prenotazione dal sito
-   <select className="ar-cash-mode" value={draft.cashMode} onChange={e=>setDraft({...draft,cashMode:e.target.value})}>
-     <option value="libera">Online o prenota e paga in cassa</option>
-     <option value="solo-online">Solo pagamento online</option>
-   </select>
- </label>
- {draft.id&&draft.source.seatMapKey!==officialSeatMapKey?<label className="sa-check-line"><input type="checkbox" checked={!!draft.useOfficialMap} onChange={e=>setDraft({...draft,useOfficialMap:e.target.checked})}/><span>Usa la piantina ufficiale per questa data<small>Disponibile per date senza prenotazioni, blocchi o pagamenti in corso.</small></span></label>:null}{!draft.id&&!draft.copy&&<label className="sa-check-line"><input type="checkbox" checked={!!draft.reserveSubscribers} onChange={e=>setDraft({...draft,reserveSubscribers:e.target.checked})}/><span>Data unica in abbonamento<small>Assegna subito i posti abituali degli abbonati attivi.</small></span></label>}<label>Limite posti online<input type="number" min="0" step="1" value={draft.limit} placeholder="Nessun limite" onChange={e=>setDraft({...draft,limit:e.target.value})}/></label><label className="sa-check-line"><input type="checkbox" checked={draft.closed} onChange={e=>setDraft({...draft,closed:e.target.checked})}/>Chiudi prenotazioni online</label><label className="sa-check-line"><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/>Mostra nella programmazione pubblica</label><label className="sa-check-line"><input type="checkbox" checked={draft.special} onChange={e=>setDraft({...draft,special:e.target.checked})}/>Evento speciale</label><label>Trama<textarea maxLength={12000} rows={5} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label><label>Regia<input maxLength={500} value={draft.director} onChange={e=>setDraft({...draft,director:e.target.value})}/></label><label>Attori<textarea maxLength={3000} value={draft.actors} onChange={e=>setDraft({...draft,actors:e.target.value})}/></label>{draft.id&&draft.replicas.length>0&&<fieldset className="sa-replica-scope" disabled={busy||uploading}><legend>Dove vuoi salvare le modifiche?</legend><label><input type="radio" name="replicaScope" checked={draft.replicaScope==='single'} onChange={()=>setDraft(d=>({...d,replicaScope:'single'}))}/><span><strong>Solo questa replica</strong><small>Le altre date restano invariate.</small></span></label><label><input type="radio" name="replicaScope" checked={draft.replicaScope==='all'} onChange={()=>setDraft(d=>({...d,replicaScope:'all'}))}/><span><strong>Questa e le altre {draft.replicas.length} repliche future</strong><small>Solo lo stesso spettacolo nella stessa sala.</small></span></label>{draft.replicaScope==='all'&&<div><p>Si applicano alle altre repliche solo i campi modificati: titolo, locandina, prezzo, trama, regia, attori, visibilità, limite e chiusura online. Data e ora cambiano solo per la replica aperta. Le prenotazioni esistenti non vengono modificate.</p><details><summary>Vedi le altre date interessate</summary><ul>{draft.replicas.map(s=><li key={s.id}>{date(s.data).toLocaleString('it-IT')}</li>)}</ul></details></div>}</fieldset>}{error&&<p role="alert">{error}</p>}<div><button type="button" disabled={busy} onClick={()=>setDraft(null)}>Annulla</button><button className="sa-primary" disabled={busy||uploading}>{draft.replicaScope==='all'?'Salva anche sulle altre repliche':'Salva spettacolo'}</button></div></form>}
- {feedback&&<AdminSaveModal state={feedback} onClose={()=>setFeedback(null)} onConfirm={feedback.action==='officialMap'?applyOfficialMap:remove}/>}
- </section>;
+
+   {draft && (
+    <form ref={editor} className="sa-event-editor sa-show-editor" onSubmit={save} aria-labelledby="sa-show-editor-title"
+     onInvalid={event => {
+      const details = event.target.closest("details");
+      if (details) details.open = true;
+     }}>
+     <h3 id="sa-show-editor-title">{draft.id ? 'Modifica spettacolo' : draft.copy ? 'Nuova replica' : 'Nuovo spettacolo'}</h3>
+     <div className="sa-show-basics">
+      <label>Titolo
+       <input name="showTitle" value={draft.title} required maxLength={280}
+        onChange={event => setDraft({ ...draft, title: event.target.value })} />
+      </label>
+      <label>Data e ora
+       <input name="showDate" type="datetime-local" value={draft.date} required
+        onChange={event => setDraft({ ...draft, date: event.target.value })} />
+      </label>
+     </div>
+
+     <fieldset className="sa-show-editor-group ar-show-tariffs">
+      <legend>Tariffe biglietti</legend>
+      <label className="sa-check-line">
+       <input type="checkbox" checked={draft.reductions}
+        onChange={event => setDraft({ ...draft, reductions: event.target.checked })} />
+       Offri riduzioni under 25 e over 65
+      </label>
+      <div className="ar-show-prices">
+       <label>{draft.reductions ? 'Intero in cassa (€)' : 'Prezzo unico in cassa (€)'}
+        <input inputMode="decimal" value={draft.price} required
+         onChange={event => setDraft({ ...draft, price: event.target.value })} />
+       </label>
+       {draft.reductions && (
+        <label>Ridotto under 25 e over 65 (€)
+         <input inputMode="decimal" value={draft.reducedPrice} required
+          onChange={event => setDraft({ ...draft, reducedPrice: event.target.value })} />
+        </label>
+       )}
+      </div>
+      {draft.reductions && (
+       <label className="sa-check-line">
+        <input type="checkbox" checked={draft.reductionTopUp}
+         onChange={event => setDraft({ ...draft, reductionTopUp: event.target.checked })} />
+        <span>Consenti l’integrazione al botteghino
+         <small>Se manca il requisito per il ridotto, il botteghino può chiedere la differenza.</small>
+        </span>
+       </label>
+      )}
+      <small>Gli acquisti online includono 0,50 € in più per biglietto.</small>
+     </fieldset>
+
+     <details className="sa-show-details">
+      <summary>Pubblicazione e prenotazioni</summary>
+      <div className="sa-show-detail-fields">
+       <label>Modalità di prenotazione dal sito
+        <select className="ar-cash-mode" value={draft.cashMode}
+         onChange={event => setDraft({ ...draft, cashMode: event.target.value })}>
+         <option value="libera">Online o prenota e paga in cassa</option>
+         <option value="solo-online">Solo pagamento online</option>
+        </select>
+       </label>
+       <label>Limite posti online
+        <input type="number" min="0" step="1" value={draft.limit} placeholder="Nessun limite"
+         onChange={event => setDraft({ ...draft, limit: event.target.value })} />
+       </label>
+       <label className="sa-check-line">
+        <input type="checkbox" checked={draft.closed} onChange={event => setDraft({ ...draft, closed: event.target.checked })} />
+        Chiudi prenotazioni online
+       </label>
+       <label className="sa-check-line">
+        <input type="checkbox" checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} />
+        Mostra nella programmazione pubblica
+       </label>
+       <label className="sa-check-line">
+        <input type="checkbox" checked={draft.special} onChange={event => setDraft({ ...draft, special: event.target.checked })} />
+        Evento speciale
+       </label>
+       {draft.id && draft.source.seatMapKey !== officialSeatMapKey && (
+        <label className="sa-check-line">
+         <input type="checkbox" checked={!!draft.useOfficialMap}
+          onChange={event => setDraft({ ...draft, useOfficialMap: event.target.checked })} />
+         <span>Usa la piantina ufficiale per questa data
+          <small>Disponibile per date senza prenotazioni, blocchi o pagamenti in corso.</small>
+         </span>
+        </label>
+       )}
+       {!draft.id && !draft.copy && (
+        <label className="sa-check-line">
+         <input type="checkbox" checked={!!draft.reserveSubscribers}
+          onChange={event => setDraft({ ...draft, reserveSubscribers: event.target.checked })} />
+         <span>Data unica in abbonamento<small>Assegna subito i posti abituali degli abbonati attivi.</small></span>
+        </label>
+       )}
+      </div>
+     </details>
+
+     <details className="sa-show-details">
+      <summary>Locandina, trama e cast</summary>
+      <div className="sa-show-detail-fields">
+       <div className="sa-poster-editor">
+        <label>Locandina
+         <span className="sa-poster-picker">
+          <UploadCloud size={26} aria-hidden="true" />
+          <strong>{uploading ? 'Preparazione locandina…' : 'Scegli un file dal computer o dal telefono'}</strong>
+          <small>{posterFileHint}</small>
+          <input type="file" accept={posterFileAccept} disabled={uploading || busy} onChange={uploadPoster} />
+         </span>
+        </label>
+        {draft.poster ? (
+         <>
+          <img className="sa-poster-preview" src={draft.poster} alt="Anteprima locandina" />
+          <button type="button" className="sa-remove-poster" disabled={busy || uploading}
+           onClick={() => setDraft(current => ({ ...current, poster: '', posterRemoved: true }))}>
+           <Trash2 size={18} aria-hidden="true" /> Rimuovi locandina
+          </button>
+         </>
+        ) : draft.posterRemoved && <small role="status">Premi «Salva spettacolo» per confermare la rimozione.</small>}
+       </div>
+       <label>Trama
+        <textarea maxLength={12000} rows={5} value={draft.description}
+         onChange={event => setDraft({ ...draft, description: event.target.value })} />
+       </label>
+       <label>Regia
+        <input maxLength={500} value={draft.director} onChange={event => setDraft({ ...draft, director: event.target.value })} />
+       </label>
+       <label>Attori
+        <textarea maxLength={3000} rows={3} value={draft.actors}
+         onChange={event => setDraft({ ...draft, actors: event.target.value })} />
+       </label>
+      </div>
+     </details>
+
+     {draft.id && draft.replicas.length > 0 && (
+      <fieldset className="sa-replica-scope" disabled={busy || uploading}>
+       <legend>Dove vuoi salvare le modifiche?</legend>
+       <label>
+        <input type="radio" name="replicaScope" checked={draft.replicaScope === 'single'}
+         onChange={() => setDraft(current => ({ ...current, replicaScope: 'single' }))} />
+        <strong>Solo questa replica</strong>
+       </label>
+       <label>
+        <input type="radio" name="replicaScope" checked={draft.replicaScope === 'all'}
+         onChange={() => setDraft(current => ({ ...current, replicaScope: 'all' }))} />
+        <strong>Anche sulle altre {draft.replicas.length} repliche future</strong>
+       </label>
+       {draft.replicaScope === 'all' && (
+        <div>
+         <p>Data e ora si modificano per la replica aperta. Gli altri campi modificati si applicano anche a queste date.</p>
+         <ul>{draft.replicas.map(show => <li key={show.id}>{date(show.data).toLocaleString('it-IT')}</li>)}</ul>
+        </div>
+       )}
+      </fieldset>
+     )}
+     {error && <p role="alert" className="sa-show-editor-error">{error}</p>}
+     <div className="sa-show-editor-actions">
+      <button type="button" disabled={busy || uploading} onClick={() => setDraft(null)}>Annulla</button>
+      <button type="submit" className="sa-primary" disabled={busy || uploading}>
+       {draft.replicaScope === 'all' ? 'Salva anche sulle altre repliche' : 'Salva spettacolo'}
+      </button>
+     </div>
+    </form>
+   )}
+
+   <div className="sa-event-list">
+    {shows.map(show => (
+     <div key={show.id} className="sa-show-row">
+      <div className="sa-show-row-name">
+       <CalendarDays size={20} aria-hidden="true" />
+       <span>
+        <strong>{show.titolo}</strong>
+        <small>{date(show.data).toLocaleString('it-IT')} · {show.prenotazioniChiuse ? 'Online chiuso' : 'Online aperto'}</small>
+       </span>
+      </div>
+      <div className="sa-show-row-actions">
+       <button type="button" onClick={() => onSelect(show.id)}>Gestisci posti</button>
+       <button type="button" disabled={uploading || busy} onClick={() => edit(show)}>Modifica</button>
+       <button type="button" disabled={uploading || busy} onClick={() => edit(show, true)}>
+        <Copy size={16} aria-hidden="true" /> Aggiungi replica
+       </button>
+       <button type="button" disabled={uploading || busy} onClick={() => {
+        setDeleting(show);
+        setFeedback({ phase: 'confirm', title: 'Eliminare ' + show.titolo + '?',
+         detail: 'Consentito solo senza prenotazioni o pagamenti in corso.' });
+       }}>
+        <Trash2 size={16} aria-hidden="true" /> Elimina spettacolo
+       </button>
+      </div>
+     </div>
+    ))}
+   </div>
+   {!shows.length && <p className="sa-empty">Nessuno spettacolo. Aggiungi la prima data.</p>}
+   {feedback && (
+    <AdminSaveModal state={feedback} onClose={() => setFeedback(null)}
+     onConfirm={feedback.action === 'officialMap' ? applyOfficialMap : remove} />
+   )}
+  </section>
+ );
 }

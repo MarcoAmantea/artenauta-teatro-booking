@@ -373,3 +373,172 @@ html:has(.sa-booking-dialog[open]) { overflow:hidden; }
     border-radius:18px;
   }
 }
+
+/* Each spectator card gives its controls a full row, even in narrow panels. */
+.sa-admin .sa-spectator-list { display: grid; gap: 12px; }
+.sa-admin .sa-spectator-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: clamp(12px, 2.2vw, 18px);
+  border: 1px solid #554047;
+  border-radius: 14px;
+  background: #211a1b;
+}
+.sa-admin .sa-spectator-heading,
+.sa-admin .sa-spectator-person {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+  min-width: 0;
+}
+.sa-admin .sa-spectator-heading { justify-content: space-between; }
+.sa-admin .sa-spectator-person h3 { margin: 0; min-width: 0; color: #fff; font-size: 1rem; line-height: 1.35; }
+.sa-admin .sa-spectator-seat {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid #76515c;
+  border-radius: 7px;
+  color: #ffd2da;
+  font-size: .79rem;
+  font-weight: 750;
+}
+.sa-admin .sa-spectator-heading .sa-spectator-payment { max-width: 100%; }
+.sa-admin .sa-spectator-payment[data-payment=subscriber] { color: #e7d0f9; background: #3a2846; }
+.sa-admin .sa-spectator-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  min-width: 0;
+  margin: 0;
+  color: #cbbec2;
+  font-size: .83rem;
+}
+.sa-admin .sa-spectator-meta:empty { display: none; }
+.sa-admin .sa-spectator-meta > div { min-width: 0; overflow-wrap: anywhere; }
+.sa-admin .sa-spectator-meta dt,
+.sa-admin .sa-spectator-meta dd { display: inline; margin: 0; }
+.sa-admin .sa-spectator-meta dd { margin-inline-start: .4em; color: #fff2f4; }
+.sa-admin .sa-spectator-card .sa-ticket-controls {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 208px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.sa-admin .sa-spectator-card .sa-status-toggle { min-height: 52px; padding: 10px 12px; }
+.sa-admin .sa-spectator-card .sa-status-toggle > span:last-child { min-width: 0; }
+.sa-admin .sa-spectator-card .sa-ticket-controls > p { grid-column: 1 / -1; color: #ffb6bc; }
+.sa-admin .sa-spectator-card .ar-reduction-check { margin: 0; min-width: 0; }
+.sa-admin .sa-spectator-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #4e3b40;
+}
+.sa-admin .sa-spectator-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid #73525d;
+  border-radius: 8px;
+  color: #f9e9ee;
+  background: #30242a;
+  font-size: .85rem;
+  font-weight: 680;
+}
+.sa-admin .sa-spectator-actions button:hover { border-color: #b38895; }
+.sa-admin .sa-spectator-actions .sa-spectator-remove { color: #ffbbc4; border-color: #8c4c56; }
+.sa-admin .sa-spectator-search { position: relative; }
+.sa-admin .sa-spectator-search svg {
+  position: absolute;
+  inset: 50% auto auto 12px;
+  transform: translateY(-50%);
+  color: #ddd;
+  pointer-events: none;
+}
+.sa-admin .sa-spectator-search input { padding-inline-start: 39px; }
+@media (max-width: 600px) {
+  .sa-admin .sa-spectator-actions button { flex: 1 1 145px; }
+}
+
+/* The editor opens above the programme, with the essential fields first. */
+.sa-admin .sa-show-tools,
+.sa-admin .sa-show-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.sa-admin .sa-event-list > .sa-show-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.sa-admin .sa-show-row-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sa-admin .sa-show-row-name svg, .sa-admin .sa-show-row-actions svg { flex: none; }
+.sa-admin .sa-show-row-name span { min-width: 0; }
+.sa-admin .sa-show-row-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: normal;
+}
+.sa-admin .sa-event-editor.sa-show-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(12px, 2.8vw, 22px);
+  gap: 14px;
+  min-width: 0;
+  scroll-margin-top: 100px;
+}
+.sa-admin .sa-event-editor.sa-show-editor > h3 { margin: 0; font-size: 1.3rem; }
+.sa-admin .sa-event-editor .sa-show-basics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  justify-content: stretch;
+  gap: 10px;
+}
+.sa-admin .sa-show-editor input:not([type=checkbox],[type=radio],[type=file]),
+.sa-admin .sa-show-editor select { min-width: 0; min-height: 46px; }
+.sa-admin .sa-show-editor input[type=datetime-local] { color-scheme: dark; }
+.sa-admin .sa-show-editor-group,
+.sa-admin .sa-show-details {
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #55434a;
+  border-radius: 10px;
+  background: #211a1e;
+}
+.sa-admin .sa-show-editor-group legend { padding: 0 5px; font-size: .99rem; font-weight: 750; color: #fff3f4; }
+.sa-admin .sa-show-editor .sa-show-editor-group { display: grid; gap: 10px; }
+.sa-admin .sa-show-editor-group .ar-show-prices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+}
+.sa-admin .sa-show-details > summary {
+  display: list-item;
+  padding: 6px 0;
+  color: #f9e9ee;
+  font-weight: 730;
+  cursor: pointer;
+}
+.sa-admin .sa-show-details .sa-show-detail-fields { display: grid; gap: 12px; margin-top: 10px; }
+.sa-admin .sa-show-editor .sa-check-line small { display: block; margin-top: 3px; }
+.sa-admin .sa-show-editor .sa-check-line input { min-width: 22px; }
+.sa-admin .sa-show-editor .sa-poster-preview { display: block; width: auto; max-width: 100%; }
+.sa-admin .sa-show-editor .sa-poster-editor .sa-remove-poster { margin-top: 8px; }
+.sa-admin .sa-event-editor.sa-show-editor .sa-show-editor-error { margin: 0; color: #ffb6bc; }
+.sa-admin .sa-event-editor.sa-show-editor .sa-primary { background: #a71a34; border-color: #bf4960; color: #fff; }
+@media (min-width: 1320px) {
+  .sa-admin .sa-event-list > .sa-show-row { grid-template-columns: minmax(200px, 1fr) auto; align-items: center; }
+}
+@media (max-width: 600px) {
+  .sa-admin .sa-show-row-actions button { flex: 1 1 120px; }
+  .sa-admin .sa-event-editor.sa-show-editor { scroll-margin-top: 76px; }
+}
