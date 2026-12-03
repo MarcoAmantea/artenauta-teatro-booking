@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Accessibility, Maximize2, Minus, Plus } from 'lucide-react';
+import { Accessibility, Maximize2, Minus, Plus, Star } from 'lucide-react';
 import { getSeatPlan, getSeatView } from '../lib/seatMaps';
 import './auditorium-seat-map.css';
 
@@ -23,21 +23,25 @@ export default function AuditoriumSeatMap({
   const zoomAnchor = useRef(null);
   const pinch = useRef(null);
   const suppressClick = useRef(false);
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
+  const [dimensions, setDimensions] = useState({ width: 0, height: 0, wide: false });
   const [sector, setSector] = useState('all');
   const [zoom, setZoom] = useState(1);
 
   const requestedSector = plan.layout.sectors.find(({ id }) => id === sector);
   const activeSector = requestedSector?.id || 'all';
   const view = getSeatView(plan, activeSector);
-  const fit = Math.min(dimensions.width / view.width, Math.max(380, dimensions.height * 0.74) / plan.height);
+  const widthFit = dimensions.width / view.width;
+  const heightFit = Math.max(380, dimensions.height * 0.74) / plan.height;
+  const desktopFit = dimensions.width / plan.width;
+  const fit = Math.min(widthFit, dimensions.wide ? Math.max(heightFit, desktopFit) : heightFit);
   const scale = fit * zoom;
   const maxZoom = fit ? Math.max(4, 1.12 / fit) : 4;
   const selectedIds = new Set(selectedSeats);
 
   useLayoutEffect(() => {
     const element = viewport.current;
-    const measure = () => setDimensions({ width: element.offsetWidth, height: window.innerHeight });
+    const desktop = window.matchMedia('(min-width: 1024px)');
+    const measure = () => setDimensions({ width: element.offsetWidth, height: window.innerHeight, wide: desktop.matches });
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     window.addEventListener('resize', measure);
@@ -162,10 +166,12 @@ export default function AuditoriumSeatMap({
                 {seats.filter(seat => !requestedSector || (seat.column >= requestedSector.start && seat.column < requestedSector.end)).map(seat => {
                   const { id, x, accessible } = seat;
                   const selected = selectedIds.has(id);
-                  const occupied = reservedSeats.has(id) || subscriberSeats.has(id);
+                  const recordedStatus = admin ? adminSeatStates[id] : undefined;
+                  const subscriber = subscriberSeats.has(id) || recordedStatus === 'subscriber';
+                  const occupied = reservedSeats.has(id) || subscriber;
                   const locked = lockedSeats.has(id);
-                  const status = admin && adminSeatStates[id] === 'blocked' ? 'blocked' :
-                    selected && admin ? 'selected' : occupied ? (admin ? adminSeatStates[id] || 'reserved' : subscriberSeats.has(id) ? 'subscriber' : 'reserved') :
+                  const status = recordedStatus === 'blocked' ? 'blocked' :
+                    selected && admin ? 'selected' : occupied ? (subscriber ? 'subscriber' : recordedStatus || 'reserved') :
                       locked ? 'locked' : selected ? 'selected' : 'available';
                   const number = accessible ? id.slice(-1) : id.slice(1);
                   const seatLabel = 'Fila ' + label + ', ' + (accessible ? 'posto accessibile ' : 'posto ') + number;
@@ -175,6 +181,7 @@ export default function AuditoriumSeatMap({
                       aria-label={seatLabel + ', ' + adminStatusLabels[status].toLowerCase()} title={seatLabel} aria-pressed={selected}
                       disabled={!admin && (occupied || locked)} onClick={event => activate(event, seat)}>
                       {accessible ? <Accessibility aria-hidden="true"/> : number}
+                      {subscriber && <Star className="diana-subscriber-star" aria-hidden="true"/>}
                     </button>
                   );
                 })}
@@ -186,7 +193,10 @@ export default function AuditoriumSeatMap({
       </div>
       <div className="diana-map-legend" aria-label="Legenda posti">
         {Object.entries(adminStatusLabels).filter(([status]) => (admin ? status !== 'reserved' : (['available','reserved','locked','selected'].includes(status) || (status==='subscriber' && subscriberSeats.size>0)))).map(([status, label]) => (
-          <span key={status}><i data-seat-status={status} aria-hidden="true"/>{label}</span>
+          <span key={status}>
+            {status === 'subscriber' ? <Star className="diana-subscriber-star" size={16} aria-hidden="true"/> : <i data-seat-status={status} aria-hidden="true"/>}
+            {label}
+          </span>
         ))}
         {plan.layout.accessibleSeats?.length > 0 && <span><Accessibility size={16} aria-hidden="true"/>Posto accessibile</span>}
         {selectedIds.size > 0 && <span role="status">{selectedIds.size} {selectedIds.size === 1 ? 'posto selezionato' : 'posti selezionati'}</span>}

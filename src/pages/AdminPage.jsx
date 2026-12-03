@@ -206,9 +206,21 @@ function parseOnlineBookingLimit(value) {
   return Math.max(0, Math.floor(parsed));
 }
 
-function drawLegend(pdf, x, y, color, label) {
+function drawPdfStar(pdf, x, y, radius) {
+  const points = Array.from({length:10}, (_, i) => {
+    const angle = i * Math.PI / 5 - Math.PI / 2;
+    const length = i % 2 ? radius * 0.44 : radius;
+    return [length * Math.cos(angle), length * Math.sin(angle)];
+  });
+  const segments = points.slice(1).map(([dx,dy], i) => [dx - points[i][0], dy - points[i][1]]);
+  pdf.setFillColor(255,255,255);
+  pdf.lines(segments, x + points[0][0], y + points[0][1], [1,1], 'F', true);
+}
+
+function drawLegend(pdf, x, y, color, label, withStar = false) {
   pdf.setFillColor(...color);
   pdf.roundedRect(x, y, 8, 8, 2, 2, "F");
+  if (withStar) drawPdfStar(pdf, x + 4, y + 4, 2.8);
   pdf.setTextColor(0, 0, 0);
   pdf.setFontSize(10);
   pdf.text(label, x + 12, y + 5.8);
@@ -1295,16 +1307,18 @@ const paymentsCollectionLabel = useMemo(() => {
       }
       for (const seat of row.seats) {
         const booking = occupiedSeatEntries.get(seat.id);
-        const paid = booking?.displayPaid;
+        const subscriber = Boolean(booking?.subscriberId);
+        const paid = booking?.displayPaid || subscriber;
         const status = adminSeatStates[seat.id];
-        const fill = booking?.subscriberId ? [190,226,213] : booking ? (paid ? [25,25,25] : [195,195,195])
+        const fill = booking ? (paid ? [25,25,25] : [195,195,195])
           : status === "blocked" ? [232,196,171] : seat.accessible ? [214,237,239] : [255,255,255];
         docPdf.setFillColor(...fill);
-        docPdf.setTextColor(...(paid && !booking?.subscriberId ? [255,255,255] : [0,0,0]));
+        docPdf.setTextColor(...(paid ? [255,255,255] : [0,0,0]));
         docPdf.setDrawColor(85,65,75);
         docPdf.setLineWidth(0.13);
         const centerX = x(seat.x), centerY = y(seat.y);
         docPdf.roundedRect(centerX - boxW / 2, centerY - boxH / 2, boxW, boxH, 0.6, 0.6, "FD");
+        if (subscriber) drawPdfStar(docPdf, centerX + boxW * 0.34, centerY - boxH * 0.27, boxH * 0.18);
         const surname = String(booking?.displayLastName || booking?.cognome || "").trim().toUpperCase();
         docPdf.setFontSize(seatFont);
         docPdf.text(getSeatNumberOnly(seat.id), centerX, centerY - (surname ? boxH * 0.18 : 0), { align:"center", baseline:"middle" });
@@ -1330,7 +1344,7 @@ const paymentsCollectionLabel = useMemo(() => {
     drawLegend(docPdf, margin + 88, legendY, [195,195,195], "Non pagato");
     drawLegend(docPdf, margin + 132, legendY, [232,196,171], "Bloccato");
     drawLegend(docPdf, margin + 176, legendY, [214,237,239], "PMR · Accessibile");
-    drawLegend(docPdf, margin + 223, legendY, [190,226,213], "Abbonato");
+    drawLegend(docPdf, margin + 223, legendY, [25,25,25], "Abbonato", true);
     docPdf.save(`piantina-${slugify(title)}.pdf`);
   }
 
@@ -1445,7 +1459,7 @@ const paymentsCollectionLabel = useMemo(() => {
 
        
         {activeTab === "map" ? (
-      <section className="mx-auto max-w-7xl rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm  md:p-5">
+      <section className="sa-booking-panel mx-auto max-w-7xl rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm md:p-5">
             <div className={`sa-booking-layout${isAuditorium(selectedShow) ? " sa-booking-layout-auditorium" : ""}`}>
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
@@ -1621,6 +1635,7 @@ const paymentsCollectionLabel = useMemo(() => {
                   <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
                     Elenco prenotazioni
                   </div>
+                  <button type="button" className="sa-text-button" onClick={()=>setActiveTab("attendance")}>Richiedi conferme in cassa</button>
                   
                 </div>
                 <div className="rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-700">

@@ -300,3 +300,5 @@
   color-scheme:dark;
 }
 @media (max-width:480px) { .ar-reduction-check button { width:100%; } }
+
+.ar-cash-email-note { margin: 0; color: #e7d5d9; font-size: .9rem; line-height: 1.5; }

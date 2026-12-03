@@ -14,3 +14,12 @@ test('invalid attendance links disclose no private data',async()=>{
  const handle=handler({resolve:async()=>{throw new Error('private booking information');}}),res=response();
  await handle({method:'GET',query:{}},res);assert.equal(res.code,400);assert.ok(!res.body.includes('private booking information'));
 });
+
+test('a reminder without a deadline keeps the confirmation button and the reserved seats',async()=>{
+ const handle=handler({resolve:async()=>({status:'pending',title:'Prova',seats:['A1'],deadline:null})});
+ const res=response();
+ await handle({method:'GET',query:{id:'booking',token:'token'}},res);
+ assert.match(res.body,/Confermo la presenza/);
+ assert.match(res.body,/I posti restano riservati/);
+ assert.doesNotMatch(res.body,/Conferma entro|posti saranno liberati/);
+});

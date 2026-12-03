@@ -574,13 +574,12 @@ export default function PublicBookingPage({ soundtrack }) {
               {paymentBlocked && <p className="sa-payment-notice" role="status">{cashAllowed
                 ? 'Il limite dei posti acquistabili online non consente questa prenotazione. Riduci il numero di posti oppure scegli il pagamento in cassa.'
                 : onlineLimitReached ? 'I posti acquistabili online sono terminati.' : 'Riduci la selezione ai posti ancora acquistabili online.'}</p>}
-              {paymentMethod === 'cash' && <p className="sa-payment-notice">Nessun pagamento adesso. I posti saranno riservati quando premi “Conferma prenotazione in cassa”.</p>}
             </fieldset>
 
             {cashAttendance && <label className="ar-booking-condition ar-booking-accept">
               <input type="checkbox" checked={acceptedCashAttendance} required disabled={loading}
                 onChange={event => setAcceptedCashAttendance(event.target.checked)} />
-              <span><strong>Conferma della presenza via email</strong><span>{bookingPolicy.cashAttendanceNotice} Ho letto e accetto.</span></span>
+              <span><strong>Accetto le condizioni di conferma della presenza</strong><span>{bookingPolicy.cashAttendanceNotice}</span></span>
             </label>}
             {paymentMethod === 'online' && <p className="sa-refund-note"><AlertTriangle size={18} aria-hidden="true" /><span>Una volta completato il pagamento, non è previsto il rimborso.</span></p>}
 
@@ -593,14 +592,18 @@ export default function PublicBookingPage({ soundtrack }) {
               </div>
             ) : null}
 
+            {paymentMethod === 'cash' && <p className="ar-cash-email-note">
+              Dopo la conferma riceverai via email il riepilogo dei posti. Pagherai al botteghino.
+            </p>}
             <button
               type="submit"
               disabled={!configured || loading || bookingClosed || paymentBlocked || !availabilityReady || !effectiveSelectedSeats.length || effectiveSelectedSeats.length > maxSeats}
               className="inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-red-600 px-5 py-3 text-sm font-black uppercase tracking-[0.14em] text-white transition hover:bg-red-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {!configured ? 'Anteprima · prenotazione disattivata' : bookingClosed ? 'Prenotazioni chiuse' : loading ? (paymentMethod === 'cash' ? 'Prenotazione in corso…' : 'Apertura checkout…') : paymentMethod === 'cash' ? 'Conferma prenotazione in cassa' : 'Vai al pagamento'}
+              {bookingClosed ? 'Prenotazioni chiuse' : loading ? (paymentMethod === 'cash' ? 'Prenotazione in corso…' : 'Apertura checkout…') : paymentMethod === 'cash' ? 'Conferma e ricevi l’email' : 'Vai al pagamento'}
               <ArrowRight className="h-4 w-4" />
             </button>
+            {!configured && <p className="text-sm opacity-80">La prenotazione è disponibile sul sito pubblicato.</p>}
             {paymentMethod !== 'cash' && <p className="mt-3 text-sm opacity-80">Hai 10 minuti per completare il pagamento. Se annulli o il tempo scade, i posti tornano disponibili dopo la verifica Stripe.</p>}
           </form>
         </section>
@@ -619,7 +622,7 @@ export default function PublicBookingPage({ soundtrack }) {
                   disabled={!effectiveSelectedSeats.length || !availabilityReady || effectiveSelectedSeats.length > maxSeats} onClick={scrollToFormSection}
                   className="inline-flex min-h-[46px] shrink-0 items-center justify-center rounded-full bg-red-600 px-4 text-sm font-black text-white shadow-[0_10px_24px_-14px_rgba(220,38,38,0.85)] transition active:scale-[0.98]"
                 >
-                  Continua
+                  Vai ai dati
                 </button>
               </div>
 

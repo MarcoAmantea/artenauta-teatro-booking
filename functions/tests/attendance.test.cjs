@@ -85,3 +85,37 @@ scenario('attendance expiry can only be requested for an unpaid reservation with
  assert.equal(await accepted.service.expire(accepted.id),true);
  assert.equal(await accepted.getBooking(),undefined);
 });
+
+scenario('a bulk request is queued once, with expiration only for bookings with prior notice',async()=>{
+ const accepted=await fixture({attendanceNoticeAccepted:true},false,true);
+ const legacyId=crypto.randomUUID();
+ const paidId=crypto.randomUUID();
+ const b=await accepted.getBooking();
+ await db.collection('prenotazioni').doc(legacyId).set({...b,attendanceNoticeAccepted:false,seats:['B1']});
+ await db.collection('prenotazioni').doc(paidId).set({...b,status:'manual_paid',pagato:true,seats:['B3']});
+ const batches=await Promise.all([accepted.service.queue(accepted.showId),accepted.service.queue(accepted.showId)]);
+ assert.equal(batches.reduce((sum,result)=>sum+result.queued,0),2);
+ assert.equal(accepted.messages.length,0);
+ assert.equal((await accepted.service.dispatch()).processed,2);
+ assert.equal(accepted.messages.length,2);
+ assert.equal((await accepted.service.dispatch()).processed,0);
+ const old=(await db.collection('attendanceRequests').doc(legacyId).get()).data();
+ assert.equal(old.status,'pending');
+ assert.equal(old.expiresAtMs,undefined);
+ const legacyToken=new URL(accepted.messages.find(msg=>msg.includes(legacyId))).searchParams.get('token');
+ assert.equal((await accepted.service.resolve(legacyId,legacyToken)).deadline,null);
+ accepted.advance(DAY+1000);
+ assert.equal(await accepted.service.expire(legacyId),false);
+ assert.equal(await accepted.service.expire(accepted.id),true);
+ assert.equal((await accepted.service.resolve(legacyId,legacyToken,true)).status,'confirmed');
+ assert.ok((await db.collection('prenotazioni').doc(paidId).get()).exists);
+});
+
+scenario('a reminder sent less than 24 hours before the show keeps the reservation',async()=>{
+ const f=await fixture({attendanceNoticeAccepted:true},false,true);
+ await db.collection('spettacoli').doc(f.showId).update({data:new Date(Date.now()+DAY/2).toISOString()});
+ assert.equal((await f.service.queue(f.showId)).queued,1);
+ await f.service.dispatch();
+ assert.equal((await f.getRequest()).expiresAtMs,undefined);
+ assert.equal((await f.service.resolve(f.id,f.token(),true)).status,'confirmed');
+});

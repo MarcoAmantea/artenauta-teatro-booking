@@ -30,7 +30,7 @@ async function sendEmail(params, source) {
       htmlContent: renderConfirmation(params, source)
     })
   });
-  if (!response.ok) throw new Error('Invio email non riuscito (Brevo HTTP ' + response.status + ')');
+  if (!response.ok) throw Object.assign(new Error('Invio email non riuscito (Brevo HTTP ' + response.status + ')'), {status:response.status});
 }
 
 const sendSpectatorEmail = params => sendEmail(params, template);

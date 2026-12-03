@@ -412,9 +412,11 @@ exports.expireCheckoutHolds=onSchedule({...checkoutEmailOptions,schedule:'every 
 const {makeAttendance}=require('./attendance.cjs');
 const attendance=makeAttendance({enabled:process.env.ENABLE_CASH_ATTENDANCE==='true',requirePriorNotice:true,db,store,baseUrl:'https://europe-west1-'+(process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'artenauta-teatro-booking')+'.cloudfunctions.net/confirmCashAttendance'});
 exports.adminRequestCashAttendance=callable(({id})=>attendance.request(id),true,emailOptions);
+exports.adminQueueCashAttendance=callable(({showId})=>attendance.queue(showId),true);
 exports.adminListAttendanceRequests=callable(({showId})=>attendance.list(showId),true);
 exports.adminRevokeAttendanceRequest=callable(({id})=>attendance.revoke(id),true);
 exports.confirmCashAttendance=onRequest({invoker:'public'},require('./attendance-http.cjs').handler(attendance));
+exports.dispatchCashAttendance=onSchedule({...emailOptions,schedule:'every 2 minutes',timeZone:'Europe/Rome',timeoutSeconds:150,maxInstances:1},()=>attendance.dispatch());
 exports.expireCashAttendance=onSchedule({schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:300,retryCount:3},()=>attendance.sweep());
 
 

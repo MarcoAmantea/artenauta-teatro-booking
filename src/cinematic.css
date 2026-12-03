@@ -94,6 +94,13 @@ html:has(.cinematic-public) { color-scheme: dark; }
   .cinematic-public .cinema-seat-map button:not(:disabled):hover { transform: translateY(-2px) scale(1.08); border-color: #ffe4a9; z-index: 1; }
 }
 @media (min-width: 1024px) {
+  .cinematic-public > main:has(.booking-map-panel) { max-width: 96rem; }
+  .cinematic-public .booking-page:has(.booking-map-panel) { max-width: none; }
+  .cinematic-public .booking-layout:has(.booking-map-panel) > :not(.booking-map-panel, .booking-dock) {
+    width: 100%;
+    max-width: 72.5rem;
+    justify-self: center;
+  }
   .booking-layout { display: grid; grid-template-columns: minmax(0,1fr); gap: 22px; align-items: start; }
   .booking-layout > div:not(.booking-map-panel):not(.booking-dock) { grid-column: 1 / -1; }
   .booking-form { margin-top: 0; position: static; }

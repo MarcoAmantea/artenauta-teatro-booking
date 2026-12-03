@@ -45,7 +45,7 @@ async function hold(legacy=false){
   return {id:sessionId,metadata:{showId,lockId},status:'complete',payment_status:'paid',currency:'eur',amount_total:quote.amountTotal};
 }
 scenario('backend: unauthenticated users cannot perform admin mutations',async()=>{
-  for(const name of ['adminSaveShow','adminRequestCashAttendance','adminListAttendanceRequests','adminRevokeAttendanceRequest'])await assert.rejects(call(name,{id:'denied',data:{}},false),error=>error.code==='permission-denied');
+  for(const name of ['adminSaveShow','adminRequestCashAttendance','adminQueueCashAttendance','adminListAttendanceRequests','adminRevokeAttendanceRequest'])await assert.rejects(call(name,{id:'denied',data:{}},false),error=>error.code==='permission-denied');
 });
 scenario('backend: admin add, payment split and seat removal remain atomic and preserve totals',async()=>{
   const showId=await show(),id=crypto.randomUUID();
