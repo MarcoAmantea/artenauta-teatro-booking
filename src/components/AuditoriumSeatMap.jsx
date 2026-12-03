@@ -151,6 +151,10 @@ export default function AuditoriumSeatMap({
         ))}
       </div>
       <p className="diana-map-hint">Seleziona un posto. Zoom con + o due dita.</p>
+      {plan.layout.accessibleSeats?.length > 0 && <p className="diana-accessibility-note">
+        <Accessibility size={19} aria-hidden="true"/>
+        <span>I {plan.layout.accessibleSeats.length} posti con questo simbolo sono riservati esclusivamente alle persone con disabilità.</span>
+      </p>}
       <div className="diana-viewport" ref={viewport} data-zoomed={zoom > 1} tabIndex={0} role="region" aria-label="Piantina scorrevole del Teatro Diana">
         <div className="diana-fit-frame" ref={frame} style={{ width: view.width * scale, height: plan.height * scale }}>
           <div className="diana-canvas"
@@ -174,7 +178,7 @@ export default function AuditoriumSeatMap({
                     selected && admin ? 'selected' : occupied ? (subscriber ? 'subscriber' : recordedStatus || 'reserved') :
                       locked ? 'locked' : selected ? 'selected' : 'available';
                   const number = accessible ? id.slice(-1) : id.slice(1);
-                  const seatLabel = 'Fila ' + label + ', ' + (accessible ? 'posto accessibile ' : 'posto ') + number;
+                  const seatLabel = 'Fila ' + label + ', posto ' + number + (accessible ? ', riservato esclusivamente a persone con disabilità' : '');
                   return (
                     <button className="diana-seat" key={id} type="button" style={{ left: x - view.x, top: y, width: plan.seatWidth, height: plan.seatHeight }}
                       data-seat-id={id} data-seat-status={status} data-accessible={accessible}
@@ -198,7 +202,7 @@ export default function AuditoriumSeatMap({
             {label}
           </span>
         ))}
-        {plan.layout.accessibleSeats?.length > 0 && <span><Accessibility size={16} aria-hidden="true"/>Posto accessibile</span>}
+        {plan.layout.accessibleSeats?.length > 0 && <span className="diana-accessibility-key"><Accessibility size={16} aria-hidden="true"/>Riservato a persone con disabilità</span>}
         {selectedIds.size > 0 && <span role="status">{selectedIds.size} {selectedIds.size === 1 ? 'posto selezionato' : 'posti selezionati'}</span>}
       </div>
     </section>

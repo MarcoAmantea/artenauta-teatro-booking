@@ -1311,11 +1311,11 @@ const paymentsCollectionLabel = useMemo(() => {
         const paid = booking?.displayPaid || subscriber;
         const status = adminSeatStates[seat.id];
         const fill = booking ? (paid ? [25,25,25] : [195,195,195])
-          : status === "blocked" ? [232,196,171] : seat.accessible ? [214,237,239] : [255,255,255];
+          : status === "blocked" ? [232,196,171] : seat.accessible ? [250,225,171] : [255,255,255];
         docPdf.setFillColor(...fill);
         docPdf.setTextColor(...(paid ? [255,255,255] : [0,0,0]));
-        docPdf.setDrawColor(85,65,75);
-        docPdf.setLineWidth(0.13);
+        docPdf.setDrawColor(...(seat.accessible ? [146,92,28] : [85,65,75]));
+        docPdf.setLineWidth(seat.accessible ? 0.35 : 0.13);
         const centerX = x(seat.x), centerY = y(seat.y);
         docPdf.roundedRect(centerX - boxW / 2, centerY - boxH / 2, boxW, boxH, 0.6, 0.6, "FD");
         if (subscriber) drawPdfStar(docPdf, centerX + boxW * 0.34, centerY - boxH * 0.27, boxH * 0.18);
@@ -1343,7 +1343,7 @@ const paymentsCollectionLabel = useMemo(() => {
     drawLegend(docPdf, margin + 44, legendY, [25,25,25], "Pagato");
     drawLegend(docPdf, margin + 88, legendY, [195,195,195], "Non pagato");
     drawLegend(docPdf, margin + 132, legendY, [232,196,171], "Bloccato");
-    drawLegend(docPdf, margin + 176, legendY, [214,237,239], "PMR · Accessibile");
+    drawLegend(docPdf, margin + 176, legendY, [250,225,171], "PMR · Riservato");
     drawLegend(docPdf, margin + 223, legendY, [25,25,25], "Abbonato", true);
     docPdf.save(`piantina-${slugify(title)}.pdf`);
   }

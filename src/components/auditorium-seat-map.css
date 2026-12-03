@@ -101,7 +101,6 @@
   translate:-50% -50%;
   transform:none!important;
 }
-.diana-seat[data-accessible=true] { --seat-fill:#28595e; --seat-border:#79cbd1; border-width:2.5px; }
 .diana-seat svg { width:.86em; height:.86em; }
 .diana-map [data-seat-status=selected] { --seat-fill:#f4e4c4; --seat-border:#d74737; --seat-text:#321c14; }
 .diana-map [data-seat-status=locked] { --seat-fill:#664115; --seat-border:#ebbd6e; }
@@ -129,7 +128,36 @@
     margin-inline:auto;
   }
 }
-.diana-map-legend svg { color:#79cbd1; }
+.diana-seat[data-accessible=true] {
+  border:2.5px solid #e8ba72;
+  background:#25180f;
+  color:#ffe2a9;
+}
+.diana-seat[data-accessible=true][data-seat-status=available] { background:#4d351e; }
+.diana-seat[data-accessible=true][data-seat-status=selected] { background:#f4e4c4; border-color:#d74737; color:#321c14; }
+.diana-seat[data-accessible=true] svg { width:1.04em; height:1.04em; }
+.diana-map-admin .diana-seat[data-accessible=true]:not([data-seat-status=available],[data-seat-status=selected])::after {
+  content:"";
+  position:absolute;
+  right:4px;
+  bottom:4px;
+  width:9px;
+  height:9px;
+  border-radius:50%;
+  background:var(--seat-border);
+}
+.diana-accessibility-note {
+  display:flex;
+  align-items:flex-start;
+  gap:8px;
+  margin:0;
+  padding:0 16px 10px;
+  color:#ffe2a9;
+  font-size:.82rem;
+  line-height:1.45;
+}
+.diana-accessibility-note svg,.diana-accessibility-key svg { flex:none; color:#f2c578; }
+.diana-map-legend .diana-accessibility-key { color:#ffe2a9; }
 .diana-map .diana-subscriber-star { color:#f6d790; fill:currentColor; stroke:#2b1d18; }
 .diana-seat .diana-subscriber-star {
   position:absolute;
@@ -140,7 +168,7 @@
   pointer-events:none;
 }
 @media(max-width:480px) {
-  .diana-map-heading, .diana-map-hint, .diana-map-legend { padding-inline:10px; }
+  .diana-map-heading, .diana-map-hint, .diana-accessibility-note, .diana-map-legend { padding-inline:10px; }
   .diana-sectors { padding-inline:10px; }
   .diana-viewport[data-zoomed=true] { max-height:60dvh; }
 }
