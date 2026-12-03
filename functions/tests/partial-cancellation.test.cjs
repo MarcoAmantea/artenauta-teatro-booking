@@ -4,10 +4,10 @@ const {createHash}=require('node:crypto');
 const {makeManagement}=require('../booking-management.cjs');
 const {cancellationParams}=require('../cancellation-email.cjs');
 
-test('group can release one seat then the rest, notifying admin once per change',async()=>{
+for(const mixed of [false,true])test('group can release some seats with '+(mixed?'mixed':'legacy')+' prices',async()=>{
  const token='c'.repeat(64),now=Date.UTC(2030,0,1);
  const show={titolo:'Prova',data:new Date(now+3*86400000).toISOString()};
- const booking={showId:'show',showTitle:'Prova',firstName:'Ada',seats:['A1','A2'],posto:'A1',status:'manual_paid',pagato:true,paymentMethod:'cash',amountTotal:3001};
+ const booking={showId:'show',showTitle:'Prova',firstName:'Ada',seats:['A1','A2'],posto:'A1',status:'manual_paid',pagato:true,paymentMethod:'cash',amountTotal:mixed?2800:3001,...(mixed?{seatPrices:{A1:{category:'full',baseCents:1500,amountCents:1500},A2:{category:'under25',baseCents:1300,amountCents:1300}}}:{})};
  const docs=new Map([['spettacoli/show',show],['prenotazioni/book',booking],['bookingManagementAccess/book',{status:'active',showId:'show',tokenHash:createHash('sha256').update(token).digest('hex')}]]);
  const snap=key=>({exists:docs.has(key),data:()=>docs.get(key)});
  const db={collection:table=>({doc:id=>({key:table+'/'+id,get:async()=>snap(table+'/'+id)})}),runTransaction:fn=>fn({getAll:(...refs)=>refs.map(ref=>snap(ref.key)),get:ref=>snap(ref.key)})};
@@ -20,7 +20,8 @@ test('group can release one seat then the rest, notifying admin once per change'
  const part=await cancel(first.revision,['A1']);
  assert.deepEqual(part.seats,['A2']);assert.deepEqual(Object.keys(claims),['A2']);
  assert.equal(docs.get('prenotazioni/book').posto,'A2');
- assert.equal(part.amountTotal,1501);
+ assert.equal(part.amountTotal,mixed?1300:1501);
+ if(mixed)assert.deepEqual(Object.keys(docs.get('prenotazioni/book').seatPrices),['A2']);
  assert.ok((await cancel(first.revision,['A1'])).changed);
  const jobs=()=>[...docs].filter(([key])=>key.startsWith('cancellationEmailJobs/')).map(([,value])=>value);
  assert.equal(jobs().length,1);

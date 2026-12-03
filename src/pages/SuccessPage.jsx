@@ -63,6 +63,11 @@ function CashReceipt({bookingId}) {
       <dl><dt>Spettacolo</dt><dd>{receipt.showTitle}</dd>
         <dt>Data e ora</dt><dd>{new Date(receipt.showDateTime).toLocaleString('it-IT',{timeZone:'Europe/Rome',dateStyle:'full',timeStyle:'short'})}</dd>
         <dt>Posti</dt><dd>{receipt.seats.join(', ')}</dd>
+        {receipt.ticketGroups?.some(group=>group.label!=='Intero') && <>
+          <dt>Tariffe</dt><dd>{receipt.ticketGroups.map(group=>(
+            <div key={group.label}>{group.label} · {group.seats.join(', ')}</div>
+          ))}</dd>
+        </>}
         <dt>Da pagare in cassa</dt><dd>{new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format(receipt.amountTotal/100)}</dd></dl>
       <p className="sa-receipt-warning">Puoi disdire fino a {bookingPolicy.cancellationNoticeHours} ore prima dello spettacolo.</p>
       <p>{receipt.emailStatus==='sent'?'La conferma è stata inviata al tuo indirizzo email.':'La prenotazione è confermata; l’invio della tua email non risulta ancora completato. Conserva questo riepilogo.'}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Music2, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
 
 const assets = import.meta.glob('../assets/musica/*.[mM][pP]3', { eager:true, query:'?url', import:'default' });
@@ -65,6 +65,7 @@ export function useSoundtrack() {
 
 export default function MusicControl({ soundtrack }) {
   const [open, setOpen] = useState(false);
+  const controlsId = useId();
   const root = useRef(null);
   const trigger = useRef(null);
   useEffect(() => {
@@ -82,11 +83,11 @@ export default function MusicControl({ soundtrack }) {
   if (!tracks.length) return null;
   return <div className="ar-music" ref={root}>
     <button className="ar-music-trigger" type="button" ref={trigger} aria-label="Musica di scena"
-      aria-expanded={open} aria-controls={open ? "ar-music-controls" : undefined} onClick={()=>setOpen(!open)}>
+      aria-expanded={open} aria-controls={open ? controlsId : undefined} onClick={()=>setOpen(!open)}>
       <Music2 size={19} aria-hidden="true" />
       {playing && <span className="ar-music-active" aria-hidden="true" />}
     </button>
-    {open && <div id="ar-music-controls" className="ar-music-popover" role="group" aria-label="Controlli musica">
+    {open && <div id={controlsId} className="ar-music-popover" role="group" aria-label="Controlli musica">
       <header><strong>Musica di scena</strong><button type="button" aria-label="Chiudi miniplayer" onClick={()=>{setOpen(false);trigger.current?.focus();}}><X size={18}/></button></header>
       <label>Brano<select value={active} onChange={event=>select(Number(event.target.value),true)}>
         {tracks.map(({title,url},index)=><option value={index} key={url}>{title}</option>)}

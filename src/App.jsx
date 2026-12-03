@@ -13,6 +13,7 @@ import TheatreFooter from './components/TheatreFooter';
 import { useSoundtrack } from './components/Soundtrack';
 import { configured } from './lib/firebase';
 import './artenauta.css';
+import './welcome-stage.css';
 const demo = !configured && import.meta.env.DEV;
 
 export default function App() {
@@ -25,7 +26,7 @@ export default function App() {
   const main = useRef(null);
   const isAdminRoute = location.pathname === '/admin';
   const welcome = location.pathname === '/';
-  const pauseMusic = isAdminRoute || welcome || location.pathname === '/prenota';
+  const pauseMusic = isAdminRoute || welcome;
 
   useEffect(() => { window.scrollTo(0,0); }, [location.pathname]);
   useEffect(() => {
@@ -45,12 +46,12 @@ export default function App() {
     // Keep playback inside the visitor's click so mobile browsers can allow it.
     soundtrack.start();
     transitionTimers.current = [
-      setTimeout(() => { navigate('/home'); setCurtain('opening'); }, 110),
+      setTimeout(() => { navigate('/home'); setCurtain('opening'); }, 170),
       setTimeout(() => {
         setCurtain('');
         entering.current=false;
         main.current?.focus({preventScroll:true});
-      }, 1000),
+      }, 1450),
     ];
   }
 
@@ -59,14 +60,14 @@ export default function App() {
       <CheckoutCancellation />
       <div id="top" className={isAdminRoute ? 'min-h-screen bg-white text-black' : welcome ? 'cinematic-public ar-landing-shell' : 'min-h-screen cinematic-public'}>
         {!isAdminRoute && !welcome && <PublicNav soundtrack={soundtrack} />}
-        {demo && !isAdminRoute && !welcome && <p className="ar-demo-banner">Anteprima locale · Spettacoli e posti di esempio</p>}
+        {demo && !isAdminRoute && !welcome && <p className="ar-demo-banner">Anteprima locale · Spettacoli di esempio</p>}
         <main ref={main} tabIndex={-1} className={isAdminRoute || welcome ? undefined : 'mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8'}>
           <Suspense fallback={<p role="status">Caricamento…</p>}>
             <Routes>
               <Route path="/" element={<WelcomePageIntro onEnter={enterTheatre} entering={!!curtain} />} />
               <Route path="/home" element={<HomePage />} />
               <Route path="/s" element={<EveningGuide />} />
-              <Route path="/prenota" element={<PublicBookingPage />} />
+              <Route path="/prenota" element={<PublicBookingPage soundtrack={soundtrack} />} />
               <Route path="/success" element={<SuccessPage />} />
               <Route path="/admin" element={configured ? <AdminPage /> : <section className="ar-welcome"><h1>Area riservata</h1><p>Collega Firebase per accedere al pannello del Teatro Diana.</p></section>} />
             </Routes>
@@ -77,6 +78,7 @@ export default function App() {
         {curtain && <div className={`ar-stage-curtain is-${curtain}`} aria-hidden="true">
           <div className="ar-stage-panel ar-stage-left" />
           <div className="ar-stage-panel ar-stage-right" />
+          <div className="ar-stage-valance" />
         </div>}
       </div>
     </AdminAuthProvider>

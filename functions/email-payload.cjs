@@ -2,7 +2,9 @@
 const {formatEmailDate,describeSeats}=require('./email-format.cjs');
 const {calendarUrl}=require('./email-calendar.cjs');
 const {contactUrl}=require('./booking-contact.cjs');
-const {cancellationNoticeHours}=require('./booking-policy.json');
+const {cancellationNoticeHours,reductionDocumentNotice,cashAttendanceNotice}=require('./booking-policy.json');
+const {isReduced,ticketGroups}=require('./ticket-pricing.cjs');
+const euro=new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'});
 const {publicUrl,publicOrigin,functionsUrl,venue,address,boxOfficeEmail}=require('./brand.cjs');
 function emailParams(b,bookingId,kind,to,show,managementUrl='') {
   const internal=kind!=='customer';
@@ -12,6 +14,15 @@ function emailParams(b,bookingId,kind,to,show,managementUrl='') {
   const notice=cash?'Puoi disdire fino a '+cancellationNoticeHours+' ore prima dello spettacolo.':'';
   const cashLabel=cash?(b.beyondOnlineLimit?'Pagamento in Cassa - Prenotazione Oltre Limite Online':'Pagamento in Cassa'):'Pagamento Online';
   const status=cashPaid?'Confermata — pagata al botteghino.':cash?`Confermata — da pagare in cassa. ${kind==='customer'?notice:cashLabel}`:'Confermata';
+  const groups=ticketGroups(b.seatPrices);
+  const ticketDetails=!b.accredito && groups.some(group=>group.label!=='Intero')
+    ? groups.map(group=>group.label+' · '+euro.format(group.amountCents/100)+' · '+describeSeats(group.seats)).join('\n')
+    : '';
+  const reducedPrices=!b.accredito ? Object.values(b.seatPrices || {}).filter(price=>isReduced(price.category)) : [];
+  const topUp=reducedPrices.find(price=>price.topUpCents>0)?.topUpCents;
+  const documentNotice=reducedPrices.length
+    ? [reductionDocumentNotice,topUp ? 'Se il requisito di età non è rispettato, il botteghino può chiedere ' + euro.format(topUp/100) + ' di differenza per quel posto.' : ''].filter(Boolean).join(' ')
+    : '';
   const params = {
     venue,address,box_office_email:boxOfficeEmail,box_office_phone:'+39 328 789 2486',
     logo_url:publicOrigin()?publicUrl('/logo-compagnia.png'):functionsUrl('bookingEmailLogo'),
@@ -34,7 +45,10 @@ function emailParams(b,bookingId,kind,to,show,managementUrl='') {
     booking_status:status,metodo_pagamento:method,payment_method:method,
     avviso_disdetta:notice,oltre_limite_online:b.beyondOnlineLimit?'Sì':'No',
     oggetto_email:internal?`${cashLabel} · ${b.showTitle}`:`Prenotazione confermata · ${b.showTitle}`,
-    importo_totale:new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR'}).format((b.amountTotal || 0)/100),
+    ticket_details:ticketDetails,
+    reduction_document_notice:documentNotice,
+    cash_attendance_notice:kind==='customer' && cash && !cashPaid && b.attendanceNoticeAccepted===true ? cashAttendanceNotice : '',
+    importo_totale:euro.format((b.amountTotal || 0)/100),
   };
   if (b.source === 'admin_manual' && kind === 'customer') {
     const paid = b.status === 'manual_paid' || b.pagato === true;

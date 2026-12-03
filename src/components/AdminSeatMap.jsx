@@ -4,6 +4,7 @@ import { Minus, Plus, RotateCcw, Move } from 'lucide-react';
 const palette={available:'#b5b5b5',reserved:'#ef8a8a',locked:'#f6c569',vip:'#bda2ff',selected:'#ffcc00',paid:'#43dc86',credit:'#ff8bc7',unpaid:'#ff6666',collected:'#62adff'};
 const labels={available:'Libero',reserved:'Occupato',locked:'In acquisto',vip:'VIP',selected:'Selezionato',paid:'Pagato',credit:'Accredito',unpaid:'Non pagato',collected:'Biglietto ritirato'};
 export function auditoriumBookingSeatStatus(booking, seat) {
+  if (booking.subscriberId) return 'subscriber';
   if (booking.displayAccredito) return 'credit';
   if (booking.displayStatus === 'paid') return 'online';
   if (booking.displayStatus !== 'manual_paid') return 'unpaid';

@@ -1,3 +1,4 @@
+import SubscriberPanel from "../components/SubscriberPanel";
 import SiteSettingsPanel from '../components/SiteSettingsPanel';
 import AuditoriumTicketCollection from '../components/AuditoriumTicketCollection';
 import SpectatorDatabase from '../components/SpectatorDatabase';
@@ -12,6 +13,9 @@ import ManualSmsPanel from '../components/ManualSmsPanel';
 import CashAttendancePanel from '../components/CashAttendancePanel';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { watchRows, saveShow, addBooking, deleteBooking, removeSeat, setSeatPayment, invoke } from "../lib/backend";
+import SeatTariffPicker from "../components/SeatTariffPicker";
+import {hasReductions, reducedSeatPrice, reductionTopUp, selectedTariffs} from "../lib/tariffs";
+import ReductionCheck from '../components/ReductionCheck';
 import {
   BadgeEuro,
   CalendarDays,
@@ -39,7 +43,7 @@ import SeatMap, { auditoriumBookingSeatStatus } from "../components/AdminSeatMap
 import { AdminShell, DashboardOverview, RevenueBreakdown, EventTimeline, SwipeBooking } from "../components/AdminDashboard";
 import "../admin-premium.css";
 import "../admin-cinema.css";
-import { flattenSeats, getSeatMapForShow, getSeatMapKey, getSeatPlan, isAccessibleSeat } from "../lib/seatMaps";
+import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, getSeatPlan, isAccessibleSeat } from "../lib/seatMaps";
 const SNAPSHOT_STORAGE_KEY = "artenauta_admin_snapshot_v2";
 
 const PAYMENT_OPTIONS = [
@@ -257,6 +261,7 @@ function isOnlinePaidBooking(booking) {
 }
 
 function spectatorCategory(booking) {
+  if (booking.subscriberId) return "subscriber";
   if (booking.displayAccredito) return "accredito";
   if (booking.displayStatus === "paid") return "online";
   if (booking.displayStatus === "manual_paid") return "boxoffice";
@@ -265,6 +270,7 @@ function spectatorCategory(booking) {
 
 function getPaymentLabel(booking) {
   if (!booking) return "Non disponibile";
+  if (booking.subscriberId) return "Abbonamento";
   if (booking.displayAccredito) return "Accredito";
   if (booking.displayStatus === "paid") return "Pagato online";
   if (booking.displayStatus === "manual_paid") return "Pagato al botteghino";
@@ -482,6 +488,7 @@ export default function AdminPage() {
   const venue = {id:adminVenue,logo:'/logo-compagnia.png',name:'Artenauta Teatro',city:'Teatro Comunale Diana'};
   const visibleShows = shows;
   const [seatDrafts, setSeatDrafts] = useState([]);
+  const [seatTariffs, setSeatTariffs] = useState({});
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [paymentsStatusFilter, setPaymentsStatusFilter] = useState("all");
@@ -553,6 +560,7 @@ export default function AdminPage() {
     setRemoveBookingModal(null);
 
     setForm((prev) => ({ ...prev, seats: "" }));
+    setSeatTariffs({});
   }, [selectedShowId]);
 const futureShows = useUpcomingShows(visibleShows);
   const initialShowChosen = useRef(false);
@@ -638,7 +646,7 @@ async function handleSaveOnlineLimit() {
   );
 
   const selectedSeatMapKey = getSeatMapKey(selectedShow);
-  useEffect(() => { setForm(previous => ({ ...previous, seats: "" })); }, [selectedSeatMapKey]);
+  useEffect(() => { setSeatDrafts([]); setForm(previous => ({ ...previous, seats: "" })); }, [selectedSeatMapKey]);
   const seatMap = useMemo(
     () =>
       getSeatMapForShow(selectedShow),
@@ -694,21 +702,22 @@ async function handleSaveOnlineLimit() {
 }, [showBookings]);
 
   const occupiedSeatSet = useMemo(
-    () => new Set([...occupiedSeatEntries.keys()]),
-    [occupiedSeatEntries]
+    () => new Set(hasOfficialSeatMap(selectedShow) ? [...occupiedSeatEntries.keys()] : []),
+    [occupiedSeatEntries, selectedShow]
   );
 
   const adminSeatStates = useMemo(() => {
-    if (!isAuditorium(selectedShow)) return {};
+    if (!hasOfficialSeatMap(selectedShow)) return {};
     return Object.fromEntries(
       [...Array.from(occupiedSeatEntries, ([seat, booking]) => [seat, auditoriumBookingSeatStatus(booking, seat)]), ...Array.from(blockedSeatSet, seat => [seat, "blocked"])]
     );
   }, [occupiedSeatEntries, blockedSeatSet, selectedShow]);
+  const subscriberSeats = useMemo(() => new Set(showBookings.filter(booking => booking.subscriberId).flatMap(booking => booking.seats)), [showBookings]);
   const freeSeatCount = allSeats.filter(seat => !occupiedSeatSet.has(seat) && !blockedSeatSet.has(seat) && !lockedSeatSet.has(seat)).length;
   const occupiedCount = allSeats.length - freeSeatCount;
 
   const paidBookings = useMemo(
-    () => showBookings.filter((item) => item.displayPaid && !item.displayAccredito),
+    () => showBookings.filter((item) => item.displayPaid && !item.displayAccredito && !item.subscriberId),
     [showBookings]
   );
 
@@ -788,7 +797,9 @@ async function handleSaveOnlineLimit() {
   const filteredBookings = useMemo(() => {
     let result = [...seatEntries];
 
-    if (paymentFilter !== "all") {
+    if (paymentFilter === 'reduced') {
+      result = result.filter(({booking,seat}) => Boolean(reducedSeatPrice(booking,seat)));
+    } else if (paymentFilter !== "all") {
       result = result.filter(({ booking }) => spectatorCategory(booking) === paymentFilter);
     }
 
@@ -845,6 +856,7 @@ const paymentSummary = useMemo(() => {
     const amount = Number(item.displayAmountEuro || 0);
 
     summary.totalSeats += seatCount;
+    if (item.subscriberId) return;
     if (item.displayAccredito) {
       summary.accreditiSeats += seatCount;
       return;
@@ -952,11 +964,13 @@ const paymentsCollectionLabel = useMemo(() => {
   }
 
   function handleMapSeatToggle(seat) {
+    if (!hasOfficialSeatMap(selectedShow)) { setMessage("Attiva la piantina ufficiale da Spettacoli per assegnare nuovi posti."); return; }
     const seatId = String(seat);
     if (blockedSeatSet.has(seatId)) { setMessage("Posto bloccato. Usa la modalità Blocca o sblocca posti per liberarlo."); return; }
     if (lockedSeatSet.has(seatId)) { setMessage(`Il posto ${seatId} è temporaneamente in acquisto. Attendi che venga liberato.`); return; }
     const booking = occupiedSeatEntries.get(seatId);
 
+    if (booking?.subscriberId) { setActiveTab("subscribers"); return; }
     if (booking) {
       setSeatDrafts([]);
       setForm((prev) => ({ ...prev, seats: "" }));
@@ -974,7 +988,17 @@ const paymentsCollectionLabel = useMemo(() => {
     syncSeatsField(next);
   }
 
+  const manualSeats = [...new Set(form.seats.split(',').map(seat => seat.trim()).filter(Boolean))];
+
+  function applyReductionVerification(id, seat, verified) {
+    setBookings(current => current.map(booking => {
+      if (booking.id !== id || !reducedSeatPrice(booking,seat)) return booking;
+      return {...booking,seatPrices:{...booking.seatPrices,[seat]:{...booking.seatPrices[seat],reductionVerified:verified}}};
+    }));
+  }
+
   function resetForm() {
+    setSeatTariffs({});
     setForm({
       firstName: "",
       lastName: "",
@@ -998,11 +1022,7 @@ const paymentsCollectionLabel = useMemo(() => {
       return;
     }
 
-    const seats = form.seats
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean)
-      .map(String);
+    const seats = manualSeats;
 
     const invalidSeat = seats.find(seat => !allSeats.includes(seat) || lockedSeatSet.has(seat) || blockedSeatSet.has(seat));
     if (invalidSeat) { setMessage(`Il posto ${invalidSeat} non è disponibile. Controlla la selezione.`); return; }
@@ -1017,6 +1037,7 @@ const paymentsCollectionLabel = useMemo(() => {
       return;
     }
 
+    const ticketChoices=selectedTariffs(selectedShow, seats, form.accredito ? {} : seatTariffs);
     setSaving(true);
     setSaveFeedback({phase:"pending",title:"Aggiungiamo lo spettatore…",detail:selectedShow.titolo});
 
@@ -1028,6 +1049,8 @@ const paymentsCollectionLabel = useMemo(() => {
         spettacolo: selectedShow.titolo,
         seats,
         posto: seats[0] || "",
+        ticketChoices,
+        expectedReducedTopUpCents: reductionTopUp(selectedShow,ticketChoices),
         firstName: form.firstName,
         lastName: form.lastName,
         nome: form.firstName,
@@ -1181,14 +1204,14 @@ const paymentsCollectionLabel = useMemo(() => {
     const rows = [...seatEntries].sort(compareSeatEntries).map((entry) => {
       const rowLabel = entry.seatMeta?.rowLabel || "-";
       const seatNumber = entry.seatMeta?.seatNumber || entry.seat || "-";
-      const telefono = normalizePhone(entry.booking.displayPhone) || "-";
+      const contacts = [normalizePhone(entry.booking.displayPhone), entry.booking.displayEmail].filter(Boolean).join("\n") || "-";
       const pagamentoFinale = entry.booking.displayAccredito ? "–" : getPaymentLabel(entry.booking);
 
       return [
         (entry.booking.displayLastName || "-") + (entry.booking.displayAccredito ? " (accredito)" : ""),
         entry.booking.displayFirstName || "-",
         `${seatNumber} (Fila ${rowLabel})`,
-        telefono,
+        contacts,
         entry.booking.displayBookedBy || "-",
         pagamentoFinale,
         ...(isAuditorium(selectedShow)?[entry.booking.ticketCollectedSeats?.[entry.seat]===true?"Ritirato":"Non ritirato"]:[]),
@@ -1203,10 +1226,10 @@ const paymentsCollectionLabel = useMemo(() => {
     docPdf.text(`Pagati online: ${onlinePaidCount}`, 14, 38);
     docPdf.text(`Non pagati: ${unpaidTicketsCount}`, 75, 38);
 
-    if(isAuditorium(selectedShow)){docPdf.setFontSize(9);docPdf.text('Chi ha pagato online presenta la conferma all’ingresso: il ritiro cartaceo non è necessario.',14,44);}
+    docPdf.text("Abbonati: " + subscriberSeats.size, 130, 38);
     autoTable(docPdf, {
-      startY: isAuditorium(selectedShow)?50:44,
-      head: [["Cognome", "Nome", "Posto", "Telefono", "Prenotato da", "Pagamento", ...(isAuditorium(selectedShow)?["Biglietto"]:[])]],
+      startY: 44,
+      head: [["Cognome", "Nome", "Posto", "Telefono / email", "Prenotato da", "Pagamento", ...(isAuditorium(selectedShow)?["Biglietto"]:[])]],
       body: rows,
       margin: { left: 14, right: 14 },
       rowPageBreak: "avoid",
@@ -1231,6 +1254,7 @@ const paymentsCollectionLabel = useMemo(() => {
       return;
     }
 
+    if (!hasOfficialSeatMap(selectedShow)) { setMessage("Attiva la piantina ufficiale per esportare questa data."); return; }
     const plan = getSeatPlan(seatMap);
     const docPdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const pageWidth = docPdf.internal.pageSize.getWidth();
@@ -1273,10 +1297,10 @@ const paymentsCollectionLabel = useMemo(() => {
         const booking = occupiedSeatEntries.get(seat.id);
         const paid = booking?.displayPaid;
         const status = adminSeatStates[seat.id];
-        const fill = booking ? (paid ? [25,25,25] : [195,195,195])
+        const fill = booking?.subscriberId ? [190,226,213] : booking ? (paid ? [25,25,25] : [195,195,195])
           : status === "blocked" ? [232,196,171] : seat.accessible ? [214,237,239] : [255,255,255];
         docPdf.setFillColor(...fill);
-        docPdf.setTextColor(...(paid ? [255,255,255] : [0,0,0]));
+        docPdf.setTextColor(...(paid && !booking?.subscriberId ? [255,255,255] : [0,0,0]));
         docPdf.setDrawColor(85,65,75);
         docPdf.setLineWidth(0.13);
         const centerX = x(seat.x), centerY = y(seat.y);
@@ -1305,7 +1329,8 @@ const paymentsCollectionLabel = useMemo(() => {
     drawLegend(docPdf, margin + 44, legendY, [25,25,25], "Pagato");
     drawLegend(docPdf, margin + 88, legendY, [195,195,195], "Non pagato");
     drawLegend(docPdf, margin + 132, legendY, [232,196,171], "Bloccato");
-    if (!plan.layout.provisional) drawLegend(docPdf, margin + 176, legendY, [214,237,239], "PMR · Accessibile");
+    drawLegend(docPdf, margin + 176, legendY, [214,237,239], "PMR · Accessibile");
+    drawLegend(docPdf, margin + 223, legendY, [190,226,213], "Abbonato");
     docPdf.save(`piantina-${slugify(title)}.pdf`);
   }
 
@@ -1350,7 +1375,9 @@ const paymentsCollectionLabel = useMemo(() => {
 
       </div>
       {['payments','overview'].includes(activeTab)&&retainedCash>0&&<section className="sa-panel"><h2>Disdette già pagate in cassa</h2><p>{retainedCash.toFixed(2)} € di incassi conservati nello storico. I posti sono stati liberati; non è stato emesso un rimborso automatico.</p>{cancellations.filter(c=>c.retainedAmountTotal>0).map(c=><p key={c.id}>{[c.booking?.firstName||c.booking?.nome,c.booking?.lastName||c.booking?.cognome].filter(Boolean).join(' ')} · Posti {c.booking?.seats?.join(', ')} · {(c.retainedAmountTotal/100).toFixed(2)} €</p>)}</section>}
+      {selectedShow && !hasOfficialSeatMap(selectedShow) && ['map','bookings','overview','documents','subscribers'].includes(activeTab) && <p className="sa-panel">Per assegnare nuovi posti a questa data, attiva la piantina ufficiale in Spettacoli. Le prenotazioni già registrate sono consultabili in Spettatori.</p>}
       {activeTab === 'overview' && <DashboardOverview show={selectedShow} shows={futureShows} bookings={sortedShowBookings} paymentSummary={paymentSummary} map={seatMap} occupied={occupiedSeatSet} adminSeatStates={adminSeatStates} lockedSeats={lockedSeatSet} loading={!dataLoaded.shows || !dataLoaded.bookings} onNavigate={setActiveTab} onSeat={id => { setActiveTab('map'); handleMapSeatToggle(id); }} />}
+      {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
       {activeTab === 'settings' && <SiteSettingsPanel />}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
           {activeTab === 'documents' && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!dataLoaded.bookings}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
@@ -1511,6 +1538,13 @@ const paymentsCollectionLabel = useMemo(() => {
                     className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
                   /></label>
 
+                  {hasReductions(selectedShow) && manualSeats.length > 0 && !form.accredito && (
+                    <SeatTariffPicker show={selectedShow} seats={manualSeats} choices={seatTariffs}
+                      online={form.paymentStatus === 'paid'} disabled={saving}
+                      onChange={(seat, category) => setSeatTariffs(current => ({...current, [seat]:category}))} />
+                  )}
+                  {!form.accredito && reductionTopUp(selectedShow,selectedTariffs(selectedShow,manualSeats,seatTariffs)) > 0 && <p className="text-sm">Avvisa chi prenota che, in assenza dei requisiti, il botteghino può applicare la differenza per il posto ridotto.</p>}
+
                   <label className="sa-field"><span>Stato del pagamento</span><select
                     aria-label="Stato del pagamento"
                     name="paymentStatus"
@@ -1623,6 +1657,8 @@ const paymentsCollectionLabel = useMemo(() => {
                   <ChipButton active={paymentFilter === "accredito"} onClick={() => setPaymentFilter("accredito")}>
                     Accrediti
                   </ChipButton>
+                  <ChipButton active={paymentFilter === 'reduced'} onClick={() => setPaymentFilter('reduced')}>Biglietti ridotti</ChipButton>
+                  <ChipButton active={paymentFilter === "subscriber"} onClick={() => setPaymentFilter("subscriber")}>Abbonati</ChipButton>
                 </div>
               </div>
 
@@ -1641,7 +1677,9 @@ const paymentsCollectionLabel = useMemo(() => {
               </details>
 
               <div className="space-y-3">
-                {filteredBookings.map((entry) => (
+                {filteredBookings.map((entry) => entry.booking.subscriberId ? (
+                  <div key={entry.key} className="ma-subscriber-card"><strong>Posto {entry.seat} · {entry.booking.displayLastName} {entry.booking.displayFirstName}</strong><span>Abbonamento</span><button type="button" onClick={()=>setActiveTab("subscribers")}>Gestisci abbonato</button></div>
+                ) : (
                   <SwipeBooking
                     onEdit={() => { setSeatBookingModal({ ...entry.booking, selectedSeat: entry.seat }); }}
                     onRemove={() => setRemoveBookingModal({ ...entry.booking, selectedSeat: entry.seat })}
@@ -1681,6 +1719,7 @@ const paymentsCollectionLabel = useMemo(() => {
                       </span>
                     </div>
 
+                    <ReductionCheck booking={entry.booking} seat={entry.seat} onSaved={applyReductionVerification} />
                     <AuditoriumTicketCollection show={selectedShow} booking={entry.booking} seat={entry.seat}/>
                     <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <button
@@ -1909,6 +1948,8 @@ const paymentsCollectionLabel = useMemo(() => {
   </section>
 ) : null}
 
+{activeTab === 'attendance' && dataLoaded.bookings && <CashAttendancePanel key={selectedShow.id} show={selectedShow} bookings={sortedShowBookings} />}
+{activeTab === 'attendance' && !dataLoaded.bookings && <p role="status">Caricamento prenotazioni…</p>}
 {activeTab === "sms" && <ShowReminderPanel key={`reminder-${selectedShow.id}`} show={selectedShow} bookings={sortedShowBookings} />}
 {activeTab === "sms" && <ManualSmsPanel key={`manual-sms-${selectedShow.id}`} show={selectedShow} bookings={sortedShowBookings} />}
   </>
@@ -1981,6 +2022,9 @@ const paymentsCollectionLabel = useMemo(() => {
                     </div>
                   </div>
                   <p className="break-all text-xs">Codice prenotazione <strong>{seatBookingModal.id}</strong></p>
+                  <ReductionCheck key={seatBookingModal.id + ":" + seatBookingModal.selectedSeat}
+                    booking={showBookings.find(booking=>booking.id===seatBookingModal.id)}
+                    seat={seatBookingModal.selectedSeat} onSaved={applyReductionVerification} />
                   <SeatStatusEditor
                     key={seatBookingModal.id + ':' + seatBookingModal.selectedSeat}
                     booking={seatBookingModal}

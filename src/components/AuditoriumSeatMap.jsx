@@ -7,14 +7,14 @@ const adminStatusLabels = {
   available: 'Libero', online: 'Pagato online', boxoffice: 'Pagato al botteghino',
   collected: 'Biglietto ritirato', credit: 'Accredito', unpaid: 'Non pagato',
   locked: 'In pagamento', blocked: 'Bloccato', selected: 'Selezionato',
-  reserved: 'Occupato',
+  reserved: 'Occupato', subscriber: 'Riservato a un abbonato',
 };
 const touchDistance = touches => Math.hypot(
   touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY,
 );
 
 export default function AuditoriumSeatMap({
-  map, selectedSeats = [], reservedSeats = new Set(), lockedSeats = new Set(),
+  map, selectedSeats = [], reservedSeats = new Set(), lockedSeats = new Set(), subscriberSeats = new Set(),
   onToggle, admin = false, adminSeatStates = {},
 }) {
   const plan = getSeatPlan(map);
@@ -26,7 +26,6 @@ export default function AuditoriumSeatMap({
   const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
   const [sector, setSector] = useState('all');
   const [zoom, setZoom] = useState(1);
-  const [focusedSeat, setFocusedSeat] = useState('');
 
   const requestedSector = plan.layout.sectors.find(({ id }) => id === sector);
   const activeSector = requestedSector?.id || 'all';
@@ -59,7 +58,7 @@ export default function AuditoriumSeatMap({
     zoomAnchor.current = null;
   }, [scale]);
 
-  function zoomTo(next, point, seat) {
+  function zoomTo(next, point) {
     const element = viewport.current;
     const bounded = Math.max(1, Math.min(maxZoom, next));
     if (!scale || bounded === zoom) return;
@@ -72,8 +71,8 @@ export default function AuditoriumSeatMap({
       const clientX = point?.x ?? area.left + area.width / 2;
       const clientY = point?.y ?? area.top + area.height / 2;
       zoomAnchor.current = {
-        x: seat ? seat.x - view.x : (clientX - bounds.left) / scale,
-        y: seat ? seat.y : (clientY - bounds.top) / scale,
+        x: (clientX - bounds.left) / scale,
+        y: (clientY - bounds.top) / scale,
         clientX, clientY,
       };
     }
@@ -120,20 +119,12 @@ export default function AuditoriumSeatMap({
   function reset(nextSector = sector) {
     setSector(nextSector);
     setZoom(1);
-    setFocusedSeat('');
     zoomAnchor.current = null;
     viewport.current?.scrollTo(0, 0);
   }
 
-  function activate(event, seat, label) {
+  function activate(event, seat) {
     if (suppressClick.current && event.detail > 0) return;
-    const touch = event.nativeEvent.pointerType === 'touch' || window.matchMedia('(pointer:coarse)').matches;
-    if (touch && event.detail > 0 && plan.seatHeight * scale < 34) {
-      setFocusedSeat(label);
-      zoomTo(42 / (plan.seatHeight * fit), null, seat);
-      return;
-    }
-    setFocusedSeat('');
     onToggle?.(seat.id);
   }
 
@@ -142,7 +133,7 @@ export default function AuditoriumSeatMap({
   return (
     <section className={'diana-map' + (admin ? ' diana-map-admin' : '')} aria-label="Piantina Teatro Diana">
       <header className="diana-map-heading">
-        <div><strong>Teatro Comunale Diana</strong><small>{plan.layout.capacity} posti{plan.layout.provisional && ' · Piantina di prova'}</small></div>
+        <div><strong>Teatro Comunale Diana</strong><small>{plan.layout.capacity} posti</small></div>
         <div className="diana-zoom" role="group" aria-label="Zoom piantina">
           <button type="button" aria-label="Riduci piantina" disabled={zoom <= 1} onClick={() => zoomTo(zoom / 1.6)}><Minus size={18}/></button>
           <button type="button" aria-label="Torna alla vista intera" onClick={() => reset('all')}><Maximize2 size={18}/></button>
@@ -155,33 +146,34 @@ export default function AuditoriumSeatMap({
           <button type="button" key={id} aria-pressed={activeSector === id} onClick={() => reset(id)}>{label}</button>
         ))}
       </div>
-      <p className="diana-map-hint">Usa + e − per lo zoom. Su touch puoi anche ingrandire con due dita o toccare un posto per vederlo da vicino.</p>
+      <p className="diana-map-hint">Seleziona un posto. Zoom con + o due dita.</p>
       <div className="diana-viewport" ref={viewport} data-zoomed={zoom > 1} tabIndex={0} role="region" aria-label="Piantina scorrevole del Teatro Diana">
         <div className="diana-fit-frame" ref={frame} style={{ width: view.width * scale, height: plan.height * scale }}>
-          <div className={'diana-canvas' + (plan.layout.provisional ? ' diana-canvas-demo' : '')}
+          <div className="diana-canvas"
             style={{ width: view.width, height: plan.height, transform: 'scale(' + scale + ')' }}>
             <div className="diana-stage" style={{ left: stage - view.x, top: plan.stageY, width: stageWidth }}>PALCOSCENICO</div>
             {plan.aisleY && <div className="diana-aisle" style={{ top: plan.aisleY }}>CORRIDOIO TRASVERSALE</div>}
             {plan.rows.map(({ label, y, leftLabelX, seats }) => (
               <div className="diana-row" key={label} role="group" aria-label={'Fila ' + label}>
                 {(!requestedSector || activeSector !== 'right') && <span className="diana-row-label"
-                  aria-hidden="true" style={{ left: requestedSector && plan.layout.provisional ? 16 : leftLabelX - view.x, top: y }}>{label}</span>}
+                  aria-hidden="true" style={{ left: leftLabelX - view.x, top: y }}>{label}</span>}
                 {(!requestedSector || activeSector === 'right') && <span className="diana-row-label"
-                  aria-hidden="true" style={{ left: requestedSector && plan.layout.provisional ? view.width - 16 : plan.rightLabelX - view.x, top: y }}>{label}</span>}
+                  aria-hidden="true" style={{ left: plan.rightLabelX - view.x, top: y }}>{label}</span>}
                 {seats.filter(seat => !requestedSector || (seat.column >= requestedSector.start && seat.column < requestedSector.end)).map(seat => {
                   const { id, x, accessible } = seat;
                   const selected = selectedIds.has(id);
-                  const occupied = reservedSeats.has(id);
+                  const occupied = reservedSeats.has(id) || subscriberSeats.has(id);
                   const locked = lockedSeats.has(id);
                   const status = admin && adminSeatStates[id] === 'blocked' ? 'blocked' :
-                    occupied ? (admin ? adminSeatStates[id] || 'reserved' : 'reserved') : locked ? 'locked' : selected ? 'selected' : 'available';
+                    selected && admin ? 'selected' : occupied ? (admin ? adminSeatStates[id] || 'reserved' : subscriberSeats.has(id) ? 'subscriber' : 'reserved') :
+                      locked ? 'locked' : selected ? 'selected' : 'available';
                   const number = accessible ? id.slice(-1) : id.slice(1);
                   const seatLabel = 'Fila ' + label + ', ' + (accessible ? 'posto accessibile ' : 'posto ') + number;
                   return (
                     <button className="diana-seat" key={id} type="button" style={{ left: x - view.x, top: y, width: plan.seatWidth, height: plan.seatHeight }}
                       data-seat-id={id} data-seat-status={status} data-accessible={accessible}
                       aria-label={seatLabel + ', ' + adminStatusLabels[status].toLowerCase()} title={seatLabel} aria-pressed={selected}
-                      disabled={!admin && (occupied || locked)} onClick={event => activate(event, seat, seatLabel)}>
+                      disabled={!admin && (occupied || locked)} onClick={event => activate(event, seat)}>
                       {accessible ? <Accessibility aria-hidden="true"/> : number}
                     </button>
                   );
@@ -193,13 +185,12 @@ export default function AuditoriumSeatMap({
         </div>
       </div>
       <div className="diana-map-legend" aria-label="Legenda posti">
-        {Object.entries(adminStatusLabels).filter(([status]) => (admin ? status !== 'reserved' : ['available','reserved','locked','selected'].includes(status))).map(([status, label]) => (
+        {Object.entries(adminStatusLabels).filter(([status]) => (admin ? status !== 'reserved' : (['available','reserved','locked','selected'].includes(status) || (status==='subscriber' && subscriberSeats.size>0)))).map(([status, label]) => (
           <span key={status}><i data-seat-status={status} aria-hidden="true"/>{label}</span>
         ))}
         {plan.layout.accessibleSeats?.length > 0 && <span><Accessibility size={16} aria-hidden="true"/>Posto accessibile</span>}
         {selectedIds.size > 0 && <span role="status">{selectedIds.size} {selectedIds.size === 1 ? 'posto selezionato' : 'posti selezionati'}</span>}
       </div>
-      {focusedSeat && <p className="diana-map-hint" role="status">{focusedSeat}. Tocca di nuovo per selezionarlo.</p>}
     </section>
   );
 }

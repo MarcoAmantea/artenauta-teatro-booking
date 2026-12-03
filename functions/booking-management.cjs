@@ -2,6 +2,7 @@
 const crypto=require('node:crypto');
 const {FieldValue}=require('firebase-admin/firestore');
 const M=require('./model.cjs');
+const {priceSubset}=require('./ticket-pricing.cjs');
 const {contactUrl}=require('./booking-contact.cjs');
 const {cancellationNoticeHours}=require('./booking-policy.json');
 const cancellationWindowMs=cancellationNoticeHours*60*60*1000;
@@ -68,8 +69,8 @@ function makeManagement({db,store,now=Date.now}){
    const partial=remaining.length>0;
    const eventId=partial?hash(JSON.stringify([id,revision,freed])):id;
    const cancelledAtMs=now();
-   const keepPrice={amountTotal:Math.round((booking.amountTotal||0)*remaining.length/seats.length)};
-   const cancelled={...booking,seats:freed,posto:freed[0],amountTotal:(booking.amountTotal||0)-keepPrice.amountTotal};
+   const keepPrice=priceSubset(booking,remaining);
+   const cancelled={...booking,...priceSubset(booking,freed),seats:freed,posto:freed[0],amountTotal:(booking.amountTotal||0)-keepPrice.amountTotal};
    const kept={...booking,...keepPrice,seats:remaining,posto:remaining[0]||null};
    if(partial){
     ctx.set(b,kept);

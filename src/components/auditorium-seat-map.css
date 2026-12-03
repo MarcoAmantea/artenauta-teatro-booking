@@ -1,58 +1,58 @@
 .diana-map {
-  --diana-border: #65414d;
+  --diana-border: #483834;
   --diana-text: #fff3ea;
   width: 100%;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--diana-border);
   border-radius: 14px;
-  background: #170f17;
+  background: #141010;
   color: var(--diana-text);
 }
 .diana-map-heading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:11px; padding:16px; }
 .diana-map-heading strong, .diana-map-heading small { display:block; }
 .diana-map-heading strong { font:700 clamp(1.13rem,2.4vw,1.42rem)/1.2 Georgia,serif; }
-.diana-map-heading small { margin-top:3px; color:#e7c7c9; font-size:.8rem; }
+.diana-map-heading small { margin-top:3px; color:#cabcb0; font-size:.8rem; }
 .diana-zoom, .diana-sectors { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
 .diana-sectors { padding:0 16px; }
 .diana-zoom button, .diana-sectors button {
   min-height:44px;
-  border:1px solid #865666;
+  border:1px solid #58443d;
   border-radius:7px;
   padding:0 12px;
-  background:#2c1a28;
+  background:#25201d;
   color:#fff5ee;
   font-size:.85rem;
   font-weight:700;
 }
 .diana-zoom button { display:grid; place-items:center; width:44px; padding:0; }
 .diana-zoom button:disabled { opacity:.38; cursor:default; }
-.diana-zoom output { min-width:48px; color:#f6d8d1; font-size:.8rem; text-align:center; }
-.diana-sectors button[aria-pressed=true] { background:#f7dace; border-color:#f7dace; color:#351827; }
+.diana-zoom output { min-width:48px; color:#eddfca; font-size:.8rem; text-align:center; }
+.diana-sectors button[aria-pressed=true] { background:#ead9ba; border-color:#ead9ba; color:#2c1d16; }
 .diana-map button:focus-visible, .diana-viewport:focus-visible { outline:2px solid #ffbd91; outline-offset:2px; }
-.diana-map-hint { margin:0; padding:10px 16px; color:#e5c4c6; font-size:.81rem; line-height:1.45; }
+.diana-map-hint { margin:0; padding:10px 16px; color:#cdbeb1; font-size:.81rem; line-height:1.45; }
 .diana-viewport {
   position:relative;
   width:100%;
   min-width:0;
   overflow:auto;
-  scrollbar-color:#a57280 #2a1825;
+  scrollbar-color:#a27e70 #271913;
   overscroll-behavior-x:contain;
   touch-action:pan-x pan-y;
-  background:radial-gradient(ellipse at 54% 0%,#3b1b2b,#1a111b 55%,#140e16);
+  background:radial-gradient(ellipse at 54% 0%,#391615,#181310 55%,#120f0e);
 }
 .diana-viewport[data-zoomed=true] { max-height:min(65dvh,650px); }
 .diana-fit-frame { position:relative; margin-inline:auto; overflow:hidden; }
 .diana-canvas { position:absolute; inset:0 auto auto 0; transform-origin:top left; }
 .diana-row { position:absolute; inset:0; pointer-events:none; }
 .diana-stage, .diana-aisle, .diana-entrance, .diana-row-label, .diana-seat { position:absolute; }
-.diana-stage, .diana-entrance, .diana-row-label, .diana-seat { transform:translate(-50%,-50%); }
+.diana-stage, .diana-entrance, .diana-row-label { transform:translate(-50%,-50%); }
 .diana-stage {
   padding:11px 6px;
-  border-top:3px solid #e6a99b;
+  border-top:3px solid #cbb390;
   border-radius:50% 50% 0 0;
-  background:linear-gradient(180deg,#623144,transparent);
-  color:#ffdfcb;
+  background:linear-gradient(180deg,#6a161a,transparent);
+  color:#f2e5cb;
   text-align:center;
   letter-spacing:.19em;
   font-size:23px;
@@ -61,30 +61,30 @@
 .diana-aisle {
   inset-inline:4%;
   transform:translateY(-50%);
-  border-block:1px dashed #7e5265;
+  border-block:1px dashed #68574c;
   padding:8px;
-  background:#251623;
-  color:#f2cbc6;
+  background:#2a221c;
+  color:#d7c6a9;
   text-align:center;
   font-size:18px;
   font-weight:750;
   letter-spacing:.14em;
 }
-.diana-entrance { color:#f2d3cc; font-size:19px; font-weight:800; letter-spacing:.15em; }
+.diana-entrance { color:#e2d1af; font-size:19px; font-weight:800; letter-spacing:.15em; }
 .diana-row-label {
   display:grid;
   place-items:center;
   width:43px;
   height:38px;
   border-radius:5px;
-  background:#922c49;
+  background:#a51a25;
   color:#fff3ec;
   font-size:24px;
   font-weight:800;
 }
 .diana-seat {
-  --seat-fill:#5a3949;
-  --seat-border:#b27d8b;
+  --seat-fill:#38302d;
+  --seat-border:#90766b;
   display:grid;
   place-items:center;
   min-width:0;
@@ -97,16 +97,17 @@
   line-height:1;
   font-weight:800;
   pointer-events:auto;
+  translate:-50% -50%;
+  transform:none!important;
 }
 .diana-seat[data-accessible=true] { --seat-fill:#28595e; --seat-border:#79cbd1; border-width:2.5px; }
 .diana-seat svg { width:.86em; height:.86em; }
-.diana-map [data-seat-status=selected] { --seat-fill:#f8ddd6; --seat-border:#ff777e; --seat-text:#3c1722; }
+.diana-map [data-seat-status=selected] { --seat-fill:#f4e4c4; --seat-border:#d74737; --seat-text:#321c14; }
 .diana-map [data-seat-status=locked] { --seat-fill:#664115; --seat-border:#ebbd6e; }
-.diana-map [data-seat-status=reserved] { --seat-fill:#30232a; --seat-border:#725b65; --seat-text:#dfc4ca; }
+.diana-map [data-seat-status=subscriber] { --seat-fill:#265d50; --seat-border:#8fdac4; --seat-text:#f2fffa; }
+.diana-map [data-seat-status=reserved] { --seat-fill:#32201e; --seat-border:#6e5347; --seat-text:#d8bfb0; }
 .diana-seat:disabled { cursor:not-allowed; }
-@media (hover:hover) { .diana-seat:not(:disabled):hover { filter:brightness(1.25); } }
-.diana-canvas-demo .diana-stage, .diana-canvas-demo .diana-row-label, .diana-canvas-demo .diana-seat, .diana-canvas-demo .diana-entrance { font-size:16px; }
-.diana-canvas-demo .diana-row-label { width:27px; height:30px; }
+@media (hover:hover) { .diana-seat:not(:disabled):hover { box-shadow:inset 0 0 0 1.5px #f4e4c4; } }
 .diana-map-admin [data-seat-status=online] { --seat-fill:#155e75; --seat-border:#32c5dc; }
 .diana-map-admin [data-seat-status=boxoffice] { --seat-fill:#16703e; --seat-border:#52df8a; }
 .diana-map-admin [data-seat-status=collected] { --seat-fill:#2356a5; --seat-border:#70a8ff; }
@@ -114,11 +115,11 @@
 .diana-map-admin [data-seat-status=unpaid] { --seat-fill:#a51e2b; --seat-border:#ff6570; }
 .diana-map-admin [data-seat-status=locked] { --seat-fill:#8c5a12; --seat-border:#ffc45c; }
 .diana-map-admin [data-seat-status=blocked] { --seat-fill:#5e4d45; --seat-border:#eeaa80; }
-.diana-map-admin [data-seat-status=selected] { --seat-fill:#f8ddd6; --seat-border:#ff777e; --seat-text:#3c1722; }
-.diana-map-legend { display:flex; flex-wrap:wrap; gap:7px 14px; padding:10px 16px; border-top:1px solid #5b3946; color:#f3d9d4; font-size:.78rem; }
+.diana-map-admin [data-seat-status=selected] { --seat-fill:#f4e4c4; --seat-border:#d74737; --seat-text:#321c14; }
+.diana-map-legend { display:flex; flex-wrap:wrap; gap:7px 14px; padding:10px 16px; border-top:1px solid #503b33; color:#e7d8c2; font-size:.78rem; }
 .diana-map-legend:empty { display:none; }
 .diana-map-legend span { display:inline-flex; align-items:center; gap:6px; }
-.diana-map-legend i { width:12px; height:12px; border:1px solid var(--seat-border,#b27d8b); border-radius:3px; background:var(--seat-fill,#5a3949); }
+.diana-map-legend i { width:12px; height:12px; border:1px solid var(--seat-border,#90766b); border-radius:3px; background:var(--seat-fill,#38302d); }
 .diana-map-legend svg { color:#79cbd1; }
 @media(max-width:480px) {
   .diana-map-heading, .diana-map-hint, .diana-map-legend { padding-inline:10px; }

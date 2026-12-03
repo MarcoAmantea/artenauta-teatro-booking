@@ -1,4 +1,5 @@
 import { programmeCategory } from '../lib/programme.mjs';
+import {hasReductions, minimumPrice} from '../lib/tariffs';
 import { isSpecial } from '../lib/programme.mjs';
 import { publicUrl } from '../lib/brand.mjs';
 import { Link, useSearchParams, useLocation } from "react-router-dom";
@@ -172,7 +173,7 @@ export default function HomePage() {
     ? upcoming.filter((s) => titleKey(s) === titleKey(featured))
     : [];
   const closed = (s) =>
-    Boolean(s.prenotazioniChiuse);
+    Boolean(s.prenotazioniChiuse || (s.modalitaCassa === 'solo-online' && availability[s.id]?.onlineBookingClosed));
   const heroCategory = isSpecial(featured) ? "speciali" : "programma";
   useEffect(() => {
     if (!scrollTarget || category !== scrollTarget.category || query) return;
@@ -261,7 +262,7 @@ export default function HomePage() {
                   </span>
                 )}
                 <button type="button" className="sa-show-details-button" onClick={() => openDetails(featured)} aria-haspopup="dialog">Dettagli <ArrowUpRight size={16} /></button>
-                <span>Biglietti da {price(featured.prezzoBase)}</span>
+                <span>Biglietti {hasReductions(featured) && 'da '}{price(minimumPrice(featured))}</span>
               </div>
               {replicas.length > 1 ? (
                 <button
@@ -401,7 +402,7 @@ export default function HomePage() {
                       {group.dates.map((replica) => {
                         const past = time(replica.data) < now;
                         const unavailable = closed(replica);
-                        const wa = whatsapp(replica);
+                        const wa = replica.modalitaCassa === 'solo-online' ? null : whatsapp(replica);
                         const content = (
                           <>
                             <span className="sa-replica-day">
@@ -420,7 +421,7 @@ export default function HomePage() {
                                     : availability[replica.id]?.onlineBookingClosed ? "Pagamento in cassa" : ""}
                               </small>
                             </span>
-                            {!past && !unavailable && <span className="sa-replica-price"><small>Biglietto da</small><strong>{price(replica.prezzoBase)}</strong></span>}
+                            {!past && !unavailable && <span className="sa-replica-price"><small>Biglietto{hasReductions(replica) && ' da'}</small><strong>{price(minimumPrice(replica))}</strong></span>}
                             {!past && !unavailable && (
                               <ArrowUpRight size={18} />
                             )}

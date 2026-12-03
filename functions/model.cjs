@@ -1,23 +1,22 @@
 'use strict';
 const crypto=require('node:crypto');
-const legacyLayout=require('./auditorium-layout.json');
 const officialLayout=require('./diana-official-layout.json');
-const layoutSeats=new Map([legacyLayout,officialLayout].map(layout=>[layout.id,new Set(layout.map.flat().filter(Boolean))]));
-const allSeats=new Set([...layoutSeats.values()].flatMap(list=>[...list]));
-const layoutId=show=>show?.seatMapKey===officialLayout.id?officialLayout.id:legacyLayout.id;
+const officialSeats=new Set(officialLayout.map.flat().filter(Boolean));
+const legacySeat=seat=>/^[A-L](?:[1-9]|1\d|20)$/.test(seat);
+const layoutId=show=>show?.seatMapKey===officialLayout.id?officialLayout.id:'legacy';
 const isAuditorium=show=>Boolean(show);
 function seatsForShow(show,value) {
  const normalized=seats(value);
- const allowed=layoutSeats.get(layoutId(show));
- if(normalized.some(seat=>!allowed.has(seat)))fail('Posti non validi per la piantina di questo spettacolo');
+ const allowed=layoutId(show)===officialLayout.id?seat=>officialSeats.has(seat):legacySeat;
+ if(normalized.some(seat=>!allowed(seat)))fail('Posti non validi per la piantina di questo spettacolo');
  return normalized;
 }
 function assertLayoutCompatible(show,claims) {
  if(Object.keys(claims).length)seatsForShow(show,Object.keys(claims));
 }
 function assertCurrentLayout(show,clientLayout) {
- const current=layoutId(show);
- if((clientLayout||legacyLayout.id)!==current)fail('La piantina è cambiata. Ricarica la pagina e scegli nuovamente i posti.');
+ if(layoutId(show)!==officialLayout.id)fail('Attiva la piantina ufficiale prima di accettare nuove prenotazioni per questa data.');
+ if(clientLayout!==officialLayout.id)fail('La piantina è cambiata. Ricarica la pagina e scegli nuovamente i posti.');
 }
 const statuses=new Set(['paid','manual_paid','manual_unpaid']);
 function fail(message) {throw new Error(message);}
@@ -28,7 +27,7 @@ function id(value) {
 function seats(value) {
   if(!Array.isArray(value) || !value.length || value.length>officialLayout.capacity) fail('Seleziona da 1 a '+officialLayout.capacity+' posti');
   const result=value.map(String).sort();
-  if(new Set(result).size!==result.length || result.some(s=>!allSeats.has(s))) fail('Posti non validi o duplicati');
+  if(new Set(result).size!==result.length || result.some(s=>!officialSeats.has(s)&&!legacySeat(s))) fail('Posti non validi o duplicati');
   return result;
 }
 const millis=value=>value?.toMillis?.() ?? (value?new Date(value).getTime():NaN);
@@ -50,15 +49,15 @@ function assign(claims,requested,claim) {
   for(const seat of normalized) claims[seat]={...claim};
 }
 function availability(showId,show,claims) {
-  const reservedSeats=[],lockedSeats=[],blockedSeats=[];let onlinePaidBookingsCount=0;
+  const reservedSeats=[],lockedSeats=[],blockedSeats=[],subscriberSeats=[];let onlinePaidBookingsCount=0;
   for(const seat of Object.keys(claims).sort()) {
     const claim=claims[seat];
     if(claim.type==='lock') lockedSeats.push(seat);
-    else {reservedSeats.push(seat);if(claim.type==='blocked')blockedSeats.push(seat);if(claim.online)onlinePaidBookingsCount++;}
+    else {reservedSeats.push(seat);if(claim.subscriber)subscriberSeats.push(seat);if(claim.type==='blocked')blockedSeats.push(seat);if(claim.online)onlinePaidBookingsCount++;}
   }
   const onlineBookingLimit=limit(show.onlineBookingLimit);
   const onlineBookingRemaining=onlineBookingLimit===null?null:Math.max(0,onlineBookingLimit-onlinePaidBookingsCount-lockedSeats.length);
-  return {showId,reservedSeats,lockedSeats,blockedSeats,onlineBookingLimit,onlineBookingRemaining,onlinePaidBookingsCount,
+  return {showId,reservedSeats,lockedSeats,blockedSeats,subscriberSeats,onlineBookingLimit,onlineBookingRemaining,onlinePaidBookingsCount,
     onlineBookingClosed:show.prenotazioniChiuse===true || onlineBookingRemaining===0};
 }
 function validateCustomer(input={}) {
@@ -81,7 +80,9 @@ function checkoutAllowed(show,claims,requested,now=Date.now()) {
   const remaining=availability('',show,claims).onlineBookingRemaining;
   if(remaining!==null && requested.length>remaining) fail('Limite vendite online raggiunto');
 }
-function fingerprint(showId,requested,customer) {
-  return crypto.createHash('sha256').update(JSON.stringify([showId,seats(requested),customer])).digest('hex');
+function fingerprint(showId,requested,customer,choices={}) {
+  const payload=[showId,seats(requested),customer];
+  if(Object.keys(choices).length)payload.push(choices);
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 module.exports={layoutId,officialLayoutId:officialLayout.id,assertCurrentLayout,isAuditorium,seatsForShow,assertLayoutCompatible,id,seats,millis,limit,statuses,normalizeBooking,release,assign,availability,validateCustomer,reservationAllowed,checkoutAllowed,fingerprint,fail};

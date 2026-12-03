@@ -1,15 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const M=require('../model.cjs'),layout=require('../auditorium-layout.json');
-const seats=layout.map.flat().filter(Boolean);
+const M=require('../model.cjs');
 const show={titolo:'Prova Diana',data:'2099-01-01',prezzoBase:1200};
-test('Diana layout has unique seats and documented aisles',()=>{
- assert.equal(seats.length,layout.capacity);
- assert.equal(new Set(seats).size,layout.capacity);
- assert.deepEqual(M.seatsForShow(show,seats),[...seats].sort());
- for(const row of layout.map){assert.equal(row[6],null);assert.equal(row[15],null);}
- for(const bad of ['1','A21','Q1'])assert.throws(()=>M.seatsForShow(show,[bad]),/validi/);
-});
 test('blocked seats stay physically reserved without consuming quota',()=>{
  const claims={};M.assign(claims,['A1'],{type:'blocked',id:'A1'});
  const a=M.availability('diana',{...show,onlineBookingLimit:3},claims);
@@ -17,12 +9,6 @@ test('blocked seats stay physically reserved without consuming quota',()=>{
  assert.throws(()=>M.assign(claims,['A1'],{type:'booking',id:'booking'}),/disponibile/);
  M.release(claims,'blocked','A1');assert.deepEqual(M.availability('diana',show,claims).reservedSeats,[]);
 });
-test('recommendations never bridge physical aisles',async()=>{
- const {chooseBestSeats}=await import('../../src/lib/bestSeats.mjs');
- assert.ok(chooseBestSeats(layout.map,3).seats.every(s=>s.startsWith('C')));
- assert.equal(chooseBestSeats(layout.map,2,new Set(seats.filter(s=>!['A6','A7'].includes(s)))).adjacent,false);
-});
-
 test('official Diana chart matches the 21 rows, odd/even blocks, zero seats and accessibility marks',()=>{
   const official=require('../diana-official-layout.json');
   assert.equal(official.rowLabels.join(''),'ABCDEFGHILMNOPQRSTUVZ');

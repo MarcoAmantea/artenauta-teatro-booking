@@ -25,7 +25,7 @@ Occorrono la CLI Firebase e Java 21 per il simulatore Firestore.
 
 ## Piantina
 
-La piantina ufficiale del Teatro Diana contiene 418 poltrone numerate e 3 spazi accessibili in fila L. È definita in functions/diana-official-layout.json ed è usata per tutte le nuove date. Per aggiornare una data esistente, apri lo spettacolo in admin e attiva **Usa la piantina ufficiale per questa data**. Il salvataggio verifica che la data sia libera da prenotazioni, blocchi e pagamenti in corso. Le date già occupate conservano la propria piantina di prova. Il frontend e le Cloud Functions devono essere pubblicati assieme per consentire il passaggio.
+La piantina ufficiale del Teatro Diana contiene 418 poltrone numerate e 3 spazi accessibili in fila L. È definita in functions/diana-official-layout.json ed è usata per tutte le nuove date. Per aggiornare le date precedenti usa **Spettacoli → Attiva piantina ufficiale**. Puoi aggiornare anche una singola data dal suo modulo. Il salvataggio verifica che la data sia libera da prenotazioni, blocchi e pagamenti in corso. Le date precedenti con prenotazioni già registrate restano consultabili in Spettatori. Per accettare nuovi posti occorre liberare la data o crearne una nuova sulla piantina ufficiale. Il frontend e le Cloud Functions devono essere pubblicati assieme per consentire il passaggio.
 
 ## Configurazione per la pubblicazione
 
@@ -36,7 +36,7 @@ La piantina ufficiale del Teatro Diana contiene 418 poltrone numerate e 3 spazi 
 - Pubblica regole, indici e funzioni con `firebase deploy --only "firestore,functions" --project ID_PROGETTO`. Pubblica il frontend Vite con comando `npm run build` e directory `dist`. Il file `public/_redirects` è pronto per Netlify.
 - In **Admin → Impostazioni**, carica la locandina e verifica le email della compagnia e del botteghino. L’indirizzo dello spettatore proviene dalla prenotazione. Gli invii sono separati e i fallimenti temporanei vengono ritentati. Ogni prenotazione del pubblico genera tre notifiche. Le prenotazioni immesse dal botteghino inviano la conferma allo spettatore se ha fornito l’email.
 
-Prima della vendita effettiva sostituisci la piantina, carica la rassegna e completa una prova con i servizi dedicati in modalità test. I prezzi si impostano per spettacolo. Il prezzo inserito in admin è il prezzo in cassa. Il prezzo online include 0,50 € in più per posto. La disdetta autonoma delle prenotazioni idonee è consentita fino a 48 ore prima dello spettacolo.
+Prima della vendita effettiva attiva la piantina ufficiale sulle date precedenti, carica la rassegna e completa una prova con i servizi dedicati in modalità test. I prezzi si impostano per spettacolo. Il prezzo inserito in admin è il prezzo in cassa. Il prezzo online include 0,50 € in più per posto. La disdetta autonoma delle prenotazioni idonee è consentita fino a 48 ore prima dello spettacolo.
 
 ## Musica della biglietteria
 

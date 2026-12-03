@@ -8,9 +8,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import SeatMap from '../components/SeatMap';
 import { chooseBestSeats } from '../lib/bestSeats.mjs';
-import { flattenSeats, getSeatMapForShow, getSeatMapKey, isAccessibleSeat } from '../lib/seatMaps';
+import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, isAccessibleSeat } from '../lib/seatMaps';
 import Seo from '../components/Seo';
 import bookingPolicy from '../../functions/booking-policy.json';
+import MusicControl from '../components/Soundtrack';
+import SeatTariffPicker from '../components/SeatTariffPicker';
+import {hasReductions, minimumPrice, reductionTopUp, selectedTariffs} from '../lib/tariffs';
 
 function normalizeSeatToken(value) {
   return String(value || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -66,20 +69,22 @@ function getWhatsAppLink(show) {
   return `https://wa.me/${phone}?text=${text}`;
 }
 
-export default function PublicBookingPage() {
+export default function PublicBookingPage({ soundtrack }) {
   const [shows, setShows] = useState([]);
   const [showsLoading, setShowsLoading] = useState(true);
   const [showsError, setShowsError] = useState(false);
   const [searchParams] = useSearchParams();
   const [selectedShowId, setSelectedShowId] = useState('');
-  const [availability, setAvailability] = useState({ reservedSeats: [], lockedSeats: [], onlineBookingLimit: null, onlineBookingRemaining: null, onlineBookingClosed: false, onlinePaidBookingsCount: 0 });
+  const [availability, setAvailability] = useState({ reservedSeats: [], lockedSeats: [], subscriberSeats: [], onlineBookingLimit: null, onlineBookingRemaining: null, onlineBookingClosed: false, onlinePaidBookingsCount: 0 });
   const [selectedSeats, setSelectedSeats] = useState([]);
+  const [tariffs, setTariffs] = useState({});
   const [selectionMode, setSelectionMode] = useState('');
   const [seatCount, setSeatCount] = useState(1);
   const [availabilityReady, setAvailabilityReady] = useState(false);
   const [availabilityError, setAvailabilityError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [paymentPreference, setPaymentMethod] = useState('online');
+  const [acceptedCashAttendance, setAcceptedCashAttendance] = useState(false);
   const [message, setMessage] = useState('');
   const [form, setForm] = useState({
     firstName: '',
@@ -113,7 +118,7 @@ export default function PublicBookingPage() {
   useEffect(() => {
     setAvailabilityReady(false);
     setAvailabilityError(false);
-    setAvailability({ reservedSeats: [], lockedSeats: [], onlineBookingLimit: null, onlineBookingRemaining: null, onlineBookingClosed: false, onlinePaidBookingsCount: 0 });
+    setAvailability({ reservedSeats: [], lockedSeats: [], subscriberSeats: [], onlineBookingLimit: null, onlineBookingRemaining: null, onlineBookingClosed: false, onlinePaidBookingsCount: 0 });
     if (!selectedShowId) {
       return undefined;
     }
@@ -128,6 +133,7 @@ export default function PublicBookingPage() {
       const data = rows[0];
       setAvailability({
         reservedSeats: Array.isArray(data.reservedSeats) ? data.reservedSeats.map(String) : [],
+        subscriberSeats: Array.isArray(data.subscriberSeats) ? data.subscriberSeats.map(String) : [],
         lockedSeats: Array.isArray(data.lockedSeats) ? data.lockedSeats.map(String) : [],
         onlineBookingLimit: data.onlineBookingLimit != null && Number.isFinite(Number(data.onlineBookingLimit)) ? Number(data.onlineBookingLimit) : null,
         onlineBookingRemaining: data.onlineBookingRemaining != null && Number.isFinite(Number(data.onlineBookingRemaining)) ? Number(data.onlineBookingRemaining) : null,
@@ -143,6 +149,8 @@ export default function PublicBookingPage() {
 
   useEffect(() => {
     setSelectedSeats([]);
+    setTariffs({});
+    setAcceptedCashAttendance(false);
     setPaymentMethod('online');
     setSelectionMode('');
     setSeatCount(1);
@@ -158,18 +166,25 @@ export default function PublicBookingPage() {
 
   const allSeats = useMemo(() => flattenSeats(seatMap).map((seat) => normalizeSeatToken(seat)), [seatMap]);
   const reservedSeats = useMemo(() => new Set(availability.reservedSeats.map(normalizeSeatToken)), [availability]);
+  const subscriberSeats = useMemo(() => new Set(availability.subscriberSeats), [availability.subscriberSeats]);
   const lockedSeats = useMemo(() => new Set(availability.lockedSeats.map(normalizeSeatToken)), [availability]);
-  const bookingClosed = Boolean(selectedShow?.prenotazioniChiuse || selectedShow?.attivo === false || (selectedShow && getShowTime(selectedShow.data) <= Date.now()));
+  const bookingClosed = Boolean(!hasOfficialSeatMap(selectedShow) || selectedShow?.prenotazioniChiuse || selectedShow?.attivo === false || (selectedShow && getShowTime(selectedShow.data) <= Date.now()));
   const onlineLimitReached = availability.onlineBookingRemaining === 0 || (availability.onlineBookingClosed && !selectedShow?.prenotazioniChiuse);
   const onlineSelectionExceedsLimit = onlineLimitReached || (availability.onlineBookingRemaining !== null && selectedSeats.length > availability.onlineBookingRemaining);
   const onlineUnavailable = availabilityReady && !availabilityError && !bookingClosed && onlineSelectionExceedsLimit;
-  const paymentMethod = onlineUnavailable ? 'cash' : paymentPreference;
+  const cashAllowed = selectedShow?.modalitaCassa !== 'solo-online';
+  const paymentMethod = cashAllowed ? (onlineUnavailable ? 'cash' : paymentPreference) : 'online';
+  const cashAttendance = paymentMethod === 'cash' && selectedShow?.modalitaCassa === 'conferma';
   const paymentBlocked = paymentMethod === 'online' && onlineSelectionExceedsLimit;
   const effectiveSelectedSeats = useMemo(() => selectedSeats.map(normalizeSeatToken), [selectedSeats]);
-  const baseUnitPriceCents = Number(selectedShow?.prezzoBase ?? 1200);
-  const onlineUnitPriceCents = baseUnitPriceCents + bookingPolicy.onlineFeePerSeatCents;
-  const unitPriceCents = paymentMethod === "online" ? onlineUnitPriceCents : baseUnitPriceCents;
-  const total = unitPriceCents * effectiveSelectedSeats.length / 100;
+  const reductions = hasReductions(selectedShow);
+  const ticketChoices = selectedTariffs(selectedShow,effectiveSelectedSeats,tariffs);
+  const hasReducedSeats = Object.keys(ticketChoices).length > 0;
+  const topUpCents = reductionTopUp(selectedShow,ticketChoices);
+  const cashTotalCents = effectiveSelectedSeats.reduce((sum,seat) =>
+    sum + (ticketChoices[seat] ? selectedShow.prezzoRidotto : selectedShow?.prezzoBase || bookingPolicy.defaultFullPriceCents), 0);
+  const onlineTotalCents = cashTotalCents + bookingPolicy.onlineFeePerSeatCents * effectiveSelectedSeats.length;
+  const total = (paymentMethod === 'online' ? onlineTotalCents : cashTotalCents) / 100;
   const whatsappLink = useMemo(() => getWhatsAppLink(selectedShow), [selectedShow]);
   const venueName = isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow?.luogo || 'Teatro Comunale Diana';
   const seoTitle = selectedShow?.titolo
@@ -291,13 +306,17 @@ export default function PublicBookingPage() {
     }
 
     if (paymentBlocked) {
-      setMessage('Il limite per il pagamento online è stato raggiunto. Puoi prenotare e pagare in cassa.');
+      setMessage(cashAllowed ? 'Il limite per il pagamento online è stato raggiunto. Puoi prenotare e pagare in cassa.' : 'I posti acquistabili online non bastano per questa selezione.');
+      return;
+    }
+    if (cashAttendance && !acceptedCashAttendance) {
+      setMessage('Conferma di aver letto le condizioni per il pagamento in cassa.');
       return;
     }
     setLoading(true);
 
     try {
-      const fingerprint = JSON.stringify([paymentMethod, selectedShow.id, seatMapKey, effectiveSelectedSeats, form]);
+      const fingerprint = JSON.stringify([paymentMethod, selectedShow.id, seatMapKey, effectiveSelectedSeats, ticketChoices, form]);
       if (checkoutAttempt.current?.fingerprint !== fingerprint) checkoutAttempt.current = { fingerprint, requestId: crypto.randomUUID() };
       const response = await invoke(paymentMethod === 'cash' ? 'reserve-cash' : 'create-checkout', {
         requestId: checkoutAttempt.current.requestId,
@@ -306,6 +325,10 @@ export default function PublicBookingPage() {
         showTitle: selectedShow.titolo,
         showDateTime: formatDateTimeLabel(selectedShow.data),
         seats: effectiveSelectedSeats,
+        ticketChoices,
+        expectedReducedTopUpCents: topUpCents,
+        acceptCashAttendance: cashAttendance && acceptedCashAttendance,
+        expectedTotalCents: paymentMethod === 'online' ? onlineTotalCents : cashTotalCents,
         customer: form,
       });
 
@@ -413,24 +436,24 @@ export default function PublicBookingPage() {
     <div className="booking-page mx-auto w-full max-w-5xl px-3 pt-2 sm:px-4 sm:pb-8 lg:px-5">
       <section className="booking-layout py-1 sm:py-2">
         <header className="booking-hero sa-booking-heading">
-          <div className="sa-booking-topline"><span>Scegli i posti</span><button type="button" onClick={() => navigate('/home')} aria-label="Chiudi prenotazione">×</button></div>
+          <div className="sa-booking-topline"><span>Scegli i posti</span><div className="ar-booking-actions"><div className="ar-booking-music"><MusicControl soundtrack={soundtrack} /></div><button type="button" onClick={() => navigate('/home')} aria-label="Chiudi prenotazione">×</button></div></div>
           <h1>{selectedShow.titolo}</h1>
           <p className="sa-booking-venue">{isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow.luogo || 'Teatro Comunale Diana'}</p>
           <div className="sa-booking-session"><strong>{formatDateTimeLabel(selectedShow.data)}</strong><button type="button" onClick={() => {
             const category = programmeCategory(shows, selectedShow);
             navigate('/home?categoria=' + category + '&repliche=' + encodeURIComponent(selectedShow.id));
           }}>Cambia data</button></div>
-          <p className="sa-booking-price">Da {formatMoney(baseUnitPriceCents / 100)} a posto</p>
+          <p className="sa-booking-price">{reductions && 'Da '}{formatMoney(minimumPrice(selectedShow) / 100)} a posto</p>
         </header>
         {bookingClosed ? (
           <div className="mb-4 rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-700">Prenotazioni online chiuse</div>
-                <p className="mt-1 text-sm font-semibold text-amber-900">Disponibile solo prenotazione via WhatsApp con pagamento al botteghino.</p>
+                <p className="mt-1 text-sm font-semibold text-amber-900">{cashAllowed && whatsappLink ? 'Prenotazione disponibile su WhatsApp con pagamento al botteghino.' : 'Per informazioni sulla disponibilità contatta il teatro.'}</p>
               </div>
 
-              {whatsappLink ? (
+              {cashAllowed && whatsappLink ? (
                 <a
                   href={whatsappLink}
                   target="_blank"
@@ -475,8 +498,9 @@ export default function PublicBookingPage() {
               key={seatMapKey}
               map={seatMap}
               selectedSeats={effectiveSelectedSeats}
-              reservedSeats={reservedSeats}
-              lockedSeats={lockedSeats}
+              reservedSeats={bookingClosed && !hasOfficialSeatMap(selectedShow) ? new Set() : reservedSeats}
+              subscriberSeats={hasOfficialSeatMap(selectedShow) ? subscriberSeats : new Set()}
+              lockedSeats={hasOfficialSeatMap(selectedShow) ? lockedSeats : new Set()}
               onToggle={bookingClosed || !availabilityReady ? () => null : toggleSeat}
             />
           </div>
@@ -495,7 +519,11 @@ export default function PublicBookingPage() {
           </div>
 
           <form className="space-y-3" onSubmit={handleSubmit}>
-            <div className="sa-form-seats rounded-[16px] bg-white p-3">
+            {reductions && effectiveSelectedSeats.length > 0 ? (
+              <SeatTariffPicker show={selectedShow} seats={effectiveSelectedSeats} choices={ticketChoices}
+                disabled={loading} online={paymentMethod === 'online'}
+                onChange={(seat, category) => setTariffs(current => ({...current, [seat]:category}))} />
+            ) : <div className="sa-form-seats rounded-[16px] bg-white p-3">
               <div className="text-[11px] font-black uppercase tracking-[0.18em] text-neutral-500">Posti scelti</div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {effectiveSelectedSeats.length ? (
@@ -511,7 +539,13 @@ export default function PublicBookingPage() {
                   <span className="text-sm text-neutral-500">Nessun posto selezionato</span>
                 )}
               </div>
-            </div>
+            </div>}
+            {hasReducedSeats && <div className="ar-booking-condition" role="status">
+              <strong>Documento per i biglietti ridotti</strong>
+              <p>{bookingPolicy.reductionDocumentNotice}
+                {topUpCents > 0 && <> Se il requisito di età non è rispettato, il botteghino può chiedere {formatMoney(topUpCents / 100)} di differenza per quel posto.</>}
+              </p>
+            </div>}
 
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               <InputField label="Nome" name="firstName" value={form.firstName} onChange={handleChange} />
@@ -522,21 +556,32 @@ export default function PublicBookingPage() {
 
             <fieldset className="sa-payment-methods">
               <legend>Come preferisci pagare?</legend>
-              {onlineUnavailable && <p className="sa-payment-notice" role="status">{onlineLimitReached ? "I posti acquistabili online sono terminati. Puoi ancora prenotare i posti liberi e pagare in cassa." : `Per il pagamento online ${availability.onlineBookingRemaining === 1 ? "resta 1 posto" : `restano ${availability.onlineBookingRemaining} posti`}. Per il tuo gruppo abbiamo selezionato il pagamento in cassa. Per pagare online, riduci il numero di posti.`}</p>}
-              {!(onlineUnavailable && onlineLimitReached) && <>
+              {cashAllowed && onlineUnavailable && <p className="sa-payment-notice" role="status">{onlineLimitReached ? "I posti acquistabili online sono terminati. Puoi ancora prenotare i posti liberi e pagare in cassa." : `Per il pagamento online ${availability.onlineBookingRemaining === 1 ? "resta 1 posto" : `restano ${availability.onlineBookingRemaining} posti`}. Per il tuo gruppo abbiamo selezionato il pagamento in cassa. Per pagare online, riduci il numero di posti.`}</p>}
+              {cashAllowed && !(onlineUnavailable && onlineLimitReached) && <>
               <label className="sa-payment-option">
                 <input type="radio" name="paymentMethod" value="online" checked={paymentMethod === 'online'} onChange={() => {setPaymentMethod('online');setMessage('');}} disabled={loading || onlineUnavailable || !availabilityReady || bookingClosed} />
-                <span><strong>{onlineUnavailable ? 'Paga Ora Online — posti insufficienti' : 'Paga Ora Online (Consigliato)'}</strong><small>{formatMoney(onlineUnitPriceCents / 100)} a posto, inclusi {formatMoney(bookingPolicy.onlineFeePerSeatCents / 100)} per la prenotazione online.</small></span>
+                <span><strong>{onlineUnavailable ? 'Paga Ora Online — posti insufficienti' : 'Paga Ora Online (Consigliato)'}</strong><small>{effectiveSelectedSeats.length > 0 && formatMoney(onlineTotalCents / 100) + ' totali, inclusi '}{formatMoney(bookingPolicy.onlineFeePerSeatCents / 100)} in più per posto online.</small></span>
               </label>
               </>}
-              <label className="sa-payment-option">
+              {cashAllowed && <label className="sa-payment-option">
                 <input type="radio" name="paymentMethod" value="cash" checked={paymentMethod === 'cash'} onChange={() => {setPaymentMethod('cash');setMessage('');}} disabled={loading || !availabilityReady || bookingClosed} />
-                <span><strong>Prenota e Paga in Cassa</strong><small>{formatMoney(baseUnitPriceCents / 100)} a posto. Puoi disdire fino a {bookingPolicy.cancellationNoticeHours} ore prima dello spettacolo.</small></span>
-              </label>
-              {paymentBlocked && <p className="sa-payment-notice" role="status">Il limite dei posti acquistabili online non consente questa prenotazione. Scegli “Prenota e Paga in Cassa” oppure riduci il numero di posti.</p>}
+                <span><strong>Prenota e Paga in Cassa</strong><small>{effectiveSelectedSeats.length > 0 && formatMoney(cashTotalCents / 100) + ' totali. '}Puoi disdire fino a {bookingPolicy.cancellationNoticeHours} ore prima dello spettacolo.</small></span>
+              </label>}
+              {!cashAllowed && <div className="ar-booking-condition"><strong>Pagamento online</strong>
+                <p>{effectiveSelectedSeats.length > 0 && formatMoney(onlineTotalCents / 100) + ' totali. '}
+                   Il totale include {formatMoney(bookingPolicy.onlineFeePerSeatCents / 100)} in più per ogni biglietto.</p>
+              </div>}
+              {paymentBlocked && <p className="sa-payment-notice" role="status">{cashAllowed
+                ? 'Il limite dei posti acquistabili online non consente questa prenotazione. Riduci il numero di posti oppure scegli il pagamento in cassa.'
+                : onlineLimitReached ? 'I posti acquistabili online sono terminati.' : 'Riduci la selezione ai posti ancora acquistabili online.'}</p>}
               {paymentMethod === 'cash' && <p className="sa-payment-notice">Nessun pagamento adesso. I posti saranno riservati quando premi “Conferma prenotazione in cassa”.</p>}
             </fieldset>
 
+            {cashAttendance && <label className="ar-booking-condition ar-booking-accept">
+              <input type="checkbox" checked={acceptedCashAttendance} required disabled={loading}
+                onChange={event => setAcceptedCashAttendance(event.target.checked)} />
+              <span><strong>Conferma della presenza via email</strong><span>{bookingPolicy.cashAttendanceNotice} Ho letto e accetto.</span></span>
+            </label>}
             {paymentMethod === 'online' && <p className="sa-refund-note"><AlertTriangle size={18} aria-hidden="true" /><span>Una volta completato il pagamento, non è previsto il rimborso.</span></p>}
 
             {message ? (

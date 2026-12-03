@@ -10,8 +10,8 @@ before(()=>{if(!enabled)return;process.env.GCLOUD_PROJECT='demo-artenauta-bookin
 after(async()=>{if(enabled)await deleteApp(getApp());});
 const call=(name,data)=>backend[name].run({data});
 const scenario=(name,fn)=>test(name,{skip:!enabled},fn);
-async function fixture(extra={}){const id=crypto.randomUUID();await db.collection('spettacoli').doc(id).set({titolo:id,data:'2099-01-01',prezzoBase:1200,onlineBookingLimit:0,...extra});return id;}
-const request=(showId,seats=['A1'])=>({showId,seats,requestId:crypto.randomUUID(),customer:{firstName:'Test',lastName:'Fixture',email:'test@example.com',phone:'000'}});
+async function fixture(extra={}){const id=crypto.randomUUID();await db.collection('spettacoli').doc(id).set({titolo:id,data:'2099-01-01',prezzoBase:1200,seatMapKey:'diana-official',onlineBookingLimit:0,...extra});return id;}
+const request=(showId,seats=['A1'])=>({showId,seats,seatMapKey:'diana-official',requestId:crypto.randomUUID(),customer:{firstName:'Test',lastName:'Fixture',email:'test@example.com',phone:'000'}});
 scenario('cash bypasses zero online quota, stays unpaid, queues both emails and retries idempotently',async()=>{
  const showId=await fixture(),input=request(showId,['A1','A2']);
  const first=await call('createCashReservation',input),second=await call('createCashReservation',input);

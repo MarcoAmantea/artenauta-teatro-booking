@@ -3,8 +3,8 @@ const assert=require('node:assert/strict');
 const M=require('../model.cjs');
 const show={data:'2099-01-01T20:00:00Z',prezzoBase:1200,onlineBookingLimit:null};
 test('validates the configured Diana seat map and rejects duplicates and unknown seats',()=>{
- const layout=require('../auditorium-layout.json');
- assert.equal(M.seatsForShow(show,layout.map.flat().filter(Boolean)).length,layout.capacity);
+ const layout=require('../diana-official-layout.json');
+ assert.equal(M.seatsForShow({...show,seatMapKey:layout.id},layout.map.flat().filter(Boolean)).length,layout.capacity);
  for(const input of [[],['A1','A1'],['A21'],['Q1'],['__proto__']])assert.throws(()=>M.seatsForShow(show,input));
 });
 test('null online limit remains unlimited; zero closes sales',()=>{

@@ -31,13 +31,14 @@ export default function SeatMap({
   selectedSeats = [],
   reservedSeats,
   lockedSeats,
+  subscriberSeats,
   onToggle,
   mode = 'public',
   adminOccupiedSeats,
   adminPendingSeats,
 }) {
   const safeMap = Array.isArray(map) && map.length ? map : [[null]];
-  if (safeMap.flat().some(seat => /^[A-Z]\d+$/.test(String(seat)))) return <AuditoriumSeatMap map={safeMap} selectedSeats={selectedSeats} reservedSeats={reservedSeats} lockedSeats={lockedSeats} onToggle={onToggle} />;
+  if (safeMap.flat().some(seat => /^[A-Z]\d+$/.test(String(seat)))) return <AuditoriumSeatMap map={safeMap} selectedSeats={selectedSeats} reservedSeats={reservedSeats} lockedSeats={lockedSeats} subscriberSeats={subscriberSeats} onToggle={onToggle} />;
   const maxCols = Math.max(...safeMap.map((row) => row.length), 1);
 
   const content = (

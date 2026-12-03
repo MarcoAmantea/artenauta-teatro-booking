@@ -1,4 +1,13 @@
 {
   "onlineFeePerSeatCents": 50,
-  "cancellationNoticeHours": 48
+  "cancellationNoticeHours": 48,
+  "defaultFullPriceCents": 1500,
+  "defaultReducedPriceCents": 1300,
+  "ticketLabels": {
+    "full": "Intero",
+    "under25": "Ridotto under 25",
+    "over65": "Ridotto over 65"
+  },
+  "reductionDocumentNotice": "Per ogni biglietto ridotto, porta un documento d’identità da mostrare al personale all’ingresso.",
+  "cashAttendanceNotice": "Il teatro può chiederti una conferma via email. Se ricevi la richiesta e non confermi entro 24 ore dall’invio, la prenotazione sarà annullata e i posti torneranno disponibili."
 }

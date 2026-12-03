@@ -8,15 +8,17 @@ const Stripe=require('stripe');
 const crypto=require('node:crypto');
 const {HOLD_MS,deadline,makeLifecycle}=require('./checkout-lifecycle.cjs');
 const M=require('./model.cjs');
-const {ticketPrice}=require('./ticket-pricing.cjs');
+const {ticketPrice,isReduced,validateTariffs,normalizeChoices,priceSeats,priceSubset,ticketGroups}=require('./ticket-pricing.cjs');
 const {cancellationNoticeHours}=require('./booking-policy.json');
 const {makeStore}=require('./store.cjs');
+const {membershipService,series}=require('./subscribers.cjs');
 const {deliverEmail}=require('./email.cjs');
 const settings=require('./site-settings.cjs');
 initializeApp();
 const db=getFirestore();
 
 const store=makeStore(db,FieldValue);
+const subscribers=membershipService(db,store,FieldValue);
 setGlobalOptions({region:'europe-west1',minInstances:0,maxInstances:2,cpu:'gcf_gen1',memory:'256MiB',concurrency:1,timeoutSeconds:60});
 const publicOptions={enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true'};
 const getStripe=()=>{
@@ -46,6 +48,7 @@ async function withBooking(id,operation) {
   if(!snapshot.exists)M.fail('Prenotazione inesistente');
   return store.mutate(snapshot.data().showId,[bookingRef],ctx=>{
     if(!ctx.docs[0])M.fail('Prenotazione già rimossa');
+    if(ctx.docs[0].subscriberId)M.fail('Gestisci questo posto nella sezione Abbonati.');
     return operation(ctx,bookingRef,M.normalizeBooking(ctx.docs[0]));
   });
 }
@@ -53,25 +56,30 @@ async function withBooking(id,operation) {
 exports.adminSaveShow=callable(async({id,data})=>{
   if(!data || typeof data!=='object' || Array.isArray(data))M.fail('Spettacolo non valido');
   // Only known presentation/configuration fields are public.
-  const fields=['titolo','data','eventoSpeciale','prezzoBase','prenotazioniChiuse','prenotazioniChiuseAt','onlineBookingLimit','attivo','seatMapKey','slug','regista','attori','descrizione','locandina','locandinaUrl','imageUrl','luogo','vipSeats','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono','prezzo','price','ticketPrice'];
+  const fields=['titolo','data','eventoSpeciale','prezzoBase','riduzioniAttive','prezzoRidotto','integrazioneRidotti','modalitaCassa','prenotazioniChiuse','prenotazioniChiuseAt','onlineBookingLimit','attivo','seatMapKey','slug','regista','attori','descrizione','locandina','locandinaUrl','imageUrl','luogo','vipSeats','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono','prezzo','price','ticketPrice'];
   const patch=Object.fromEntries(Object.entries(data).filter(([key])=>fields.includes(key)));
   for(const [key,max] of [['descrizione',12000],['regista',500],['attori',3000]]) {
     if(patch[key]!==undefined){if(typeof patch[key]!=='string' || patch[key].length>max)M.fail('Dettagli spettacolo non validi');patch[key]=patch[key].trim();}
   }
   if(patch.locandinaUrl!==undefined&&(typeof patch.locandinaUrl!=='string'||patch.locandinaUrl.length>650000||patch.locandinaUrl&&!/^(https:\/\/|data:image\/jpeg;base64,)/.test(patch.locandinaUrl)))M.fail('Locandina non valida');
   if(patch.eventoSpeciale!==undefined&&typeof patch.eventoSpeciale!=='boolean')M.fail('Categoria non valida');
+  if(patch.modalitaCassa!==undefined&&!['libera','conferma','solo-online'].includes(patch.modalitaCassa))M.fail('Modalità di prenotazione non valida.');
   if(patch.attivo!==undefined&&typeof patch.attivo!=='boolean')M.fail('Visibilità non valida');
   if(patch.data!==undefined){const date=new Date(patch.data);if(!Number.isFinite(+date))M.fail('Data non valida');patch.data=Timestamp.fromDate(date);}
   if(patch.prenotazioniChiuseAt)patch.prenotazioniChiuseAt=FieldValue.serverTimestamp();
   if(patch.onlineBookingLimit!==undefined)patch.onlineBookingLimit=M.limit(patch.onlineBookingLimit);
-  return store.mutate(id,[],ctx=>{
+  return store.mutate(id,[],async(ctx,tx)=>{
     if(!ctx.showExists)patch.seatMapKey=M.officialLayoutId;
     if(patch.seatMapKey!==undefined&&patch.seatMapKey!==M.officialLayoutId)M.fail('Piantina non valida');
     const next={...ctx.show,...patch};
+    validateTariffs(next);
     if(typeof next.titolo!=='string' || !next.titolo.trim() || next.titolo.length>300 || !Number.isFinite(M.millis(next.data)) || !Number.isInteger(next.prezzoBase) || next.prezzoBase<=0)M.fail('Titolo, data o prezzo non validi');
     if(Object.keys(ctx.claims).length&&M.layoutId(next)!==M.layoutId(ctx.show))M.fail('La piantina si può aggiornare quando la data non ha prenotazioni, posti bloccati o pagamenti in corso.');
     M.assertLayoutCompatible(next,ctx.claims);
-    ctx.updateShow(patch);return {id};
+    if(Object.values(ctx.claims).some(claim=>claim.subscriber) && series(next)!==series(ctx.show))M.fail('Libera prima i posti dalla sezione Abbonati per cambiare titolo o stagione.');
+    ctx.updateShow(patch);
+    if(!ctx.showExists && data.reserveSubscribers===true)await subscribers.seedSingle(tx,ctx,id);
+    return {id};
   },{allowCreate:true});
 },true);
 exports.adminGetSiteSettings=callable(async()=>{
@@ -108,6 +116,7 @@ exports.adminDeleteShow=callable(async({id})=>store.mutate(id,[],ctx=>{
 exports.adminAddBooking=callable(async({id,data})=>{
   const bookingRef=ref('prenotazioni',id);
   if(!data?.showId)M.fail('Spettacolo richiesto');
+  if(data.subscriberId||data.source==='subscription')M.fail('Usa la sezione Abbonati.');
   const email=(data.email ?? '').trim();
   if(email && (email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)))M.fail('Email spettatore non valida');
   const shouldSend=await store.mutate(data.showId,[bookingRef],ctx=>{
@@ -116,9 +125,10 @@ exports.adminAddBooking=callable(async({id,data})=>{
     const normalized=M.normalizeBooking(data);
     const online=normalized.status==='paid'&&!data.accredito;
     const paymentMethod=online?'online':'cash';
-    const pricing=ticketPrice(ctx.show.prezzoBase,normalized.seats.length,paymentMethod);
-    if (data.accredito) pricing.amountTotal=0;
-    putBooking(ctx,bookingRef,{...data,...pricing,email,seatMapKey:M.layoutId(ctx.show),source:'admin_manual',paymentMethod,pagato:normalized.status!=='manual_unpaid',
+    const {ticketChoices,expectedReducedTopUpCents,...details}=data;
+    const choices=normalizeChoices(normalized.seats,ticketChoices);
+    const pricing=priceSeats(ctx.show,normalized.seats,choices,paymentMethod,{credit:Boolean(data.accredito),expectedTopUp:expectedReducedTopUpCents});
+    putBooking(ctx,bookingRef,{...details,...pricing,email,attendanceNoticeAccepted:false,seatMapKey:M.layoutId(ctx.show),source:'admin_manual',paymentMethod,pagato:normalized.status!=='manual_unpaid',
       showTitle:ctx.show.titolo,showDateTime:ctx.show.data,createdAt:FieldValue.serverTimestamp()});
     if(email)ctx.set(ref('emailJobs',id),{customerSent:false,notifyAdmin:false,pending:true,attempts:0});
     return !!email;
@@ -134,6 +144,17 @@ exports.adminSetTicketCollected=callable(({id,seat,collected})=>{
   ctx.set(bookingRef,{...booking,ticketCollectedSeats:{...(booking.ticketCollectedSeats||{}),[String(seat)]:collected}});return {ok:true};
  });
 },true);
+exports.adminSetReductionVerified=callable(({id,seat,verified})=>{
+  if(typeof verified!=='boolean'||typeof seat!=='string')M.fail('Esito della verifica non valido.');
+  return withBooking(id,(ctx,bookingRef,booking)=>{
+    const price=booking.seatPrices?.[seat];
+    if(!booking.seats.includes(seat)||!isReduced(price?.category)||booking.accredito)
+      M.fail('Il posto non ha un biglietto ridotto da verificare.');
+    if(Boolean(price.reductionVerified)===verified)return {verified};
+    ctx.set(bookingRef,{...booking,seatPrices:{...booking.seatPrices,[seat]:{...price,reductionVerified:verified}}});
+    return {verified};
+  });
+},true);
 exports.adminDeleteBooking=callable(({id})=>withBooking(id,(ctx,bookingRef)=>{
   M.release(ctx.claims,'booking',id);ctx.delete(bookingRef);return {ok:true};
 }),true);
@@ -141,7 +162,7 @@ exports.adminRemoveSeat=callable(({id,seat})=>withBooking(id,(ctx,bookingRef,boo
   if(!booking.seats.includes(seat))M.fail('Posto non presente');
   const remaining=booking.seats.filter(s=>s!==seat);
   if(!remaining.length){M.release(ctx.claims,'booking',id);ctx.delete(bookingRef);}
-  else putBooking(ctx,bookingRef,{...booking,seats:remaining,amountTotal:Math.round((booking.amountTotal || 0)*remaining.length/booking.seats.length)});
+  else putBooking(ctx,bookingRef,{...booking,seats:remaining,...priceSubset(booking,remaining)});
   return {ok:true};
 }),true);
 exports.adminSetSeatPayment=callable(({id,seat,status})=>{
@@ -154,15 +175,23 @@ exports.adminSetSeatPayment=callable(({id,seat,status})=>{
     if (!booking.seats.includes(seat)) M.fail('Posto non presente');
     if (booking.status === nextStatus && Boolean(booking.accredito) === accredito) return {ok:true};
 
-    const unit = Math.round((booking.amountTotal || 0) / booking.seats.length);
+    const remaining = booking.seats.filter(s => s !== seat);
+    const remainingPrice = priceSubset(booking, remaining);
+    const unit = (booking.amountTotal || 0) - remainingPrice.amountTotal;
+    const captured = booking.seatPrices?.[seat];
     const online = nextStatus === 'paid';
     const paymentMethod = online ? 'online' : 'cash';
     const wasOnline = booking.status === 'paid';
-    const originalUnitPriceCents = booking.originalUnitPriceCents
+    const originalUnitPriceCents = captured?.baseCents || booking.originalUnitPriceCents
       || (wasOnline && unit > 0 ? unit : ctx.show.prezzoBase);
     const pricing = ticketPrice(originalUnitPriceCents, 1, paymentMethod);
     if (accredito) pricing.amountTotal=0;
     else if (!booking.accredito && wasOnline === online) pricing.amountTotal=unit;
+    if (captured) {
+      const price={...captured, amountCents:pricing.amountTotal};
+      if (accredito) delete price.reductionVerified;
+      pricing.seatPrices={[seat]:price};
+    }
     const collected = {...booking.ticketCollectedSeats};
     delete collected[seat];
 
@@ -183,8 +212,8 @@ exports.adminSetSeatPayment=callable(({id,seat,status})=>{
     } else {
       putBooking(ctx, bookingRef, {
         ...booking,
-        seats: booking.seats.filter(s => s !== seat),
-        amountTotal: (booking.amountTotal || 0) - unit,
+        seats: remaining,
+        ...remainingPrice,
         ticketCollectedSeats: collected,
       });
       putBooking(ctx, splitRef, {...updated, source:'admin_split_payment_status'});
@@ -195,12 +224,26 @@ exports.adminSetSeatPayment=callable(({id,seat,status})=>{
 
 function cancellationUrl(lock){const url=new URL(process.env.CHECKOUT_CANCEL_URL);url.searchParams.set('checkout_cancel',lock.id);if(lock.venueId)url.searchParams.set('teatro',lock.venueId);return url.toString();}
 function sessionParams(lock) {
+  const groups=lock.seatPrices ? ticketGroups(lock.seatPrices)
+    : [{amountCents:lock.amountTotal/lock.seats.length,seats:lock.seats}];
+  const lineItems=groups.map(({label,amountCents,seats})=>({
+    price_data:{currency:'eur',unit_amount:amountCents,product_data:{
+      name:label ? lock.showTitle.slice(0,225) + ' · ' + label : lock.showTitle,
+      description:'Posti: ' + (label && seats.length>50 ? seats.slice(0,50).join(', ') + '…' : seats.join(', ')),
+    }},
+    quantity:seats.length,
+  }));
   return {mode:'payment',payment_method_types:['card'],customer_email:lock.customer.email,
     expires_at:Math.floor(M.millis(lock.expiresAt)/1000),
-    line_items:[{price_data:{currency:'eur',unit_amount:lock.amountTotal/lock.seats.length,
-      product_data:{name:lock.showTitle,description:`Posti: ${lock.seats.join(', ')}`}},quantity:lock.seats.length}],
+    line_items:lineItems,
     metadata:{lockId:lock.id,showId:lock.showId,backend:'optimized-v1'},
     success_url:process.env.CHECKOUT_SUCCESS_URL,cancel_url:cancellationUrl(lock)};
+}
+function publicPrice(show,seats,choices,method,input) {
+  const pricing=priceSeats(show,seats,choices,method,{expectedTopUp:input.expectedReducedTopUpCents});
+  if(input.expectedTotalCents!==undefined && input.expectedTotalCents!==pricing.amountTotal)
+    M.fail('Le tariffe sono cambiate. Verifica il totale e riprova.');
+  return pricing;
 }
 exports.createCheckoutSession=callable(async input=>{
   const stripe=getStripe();
@@ -208,16 +251,26 @@ exports.createCheckoutSession=callable(async input=>{
   const showId=M.id(input.showId),requested=M.seats(input.seats),customer=M.validateCustomer(input.customer);
   const requestId=input.requestId || crypto.randomUUID();
   if(!/^[a-f0-9-]{36}$/i.test(requestId))M.fail('Richiesta non valida');
-  const lockRef=ref('blocchiPosti',requestId),fingerprint=M.fingerprint(showId,requested,customer);
+  const choices=normalizeChoices(requested,input.ticketChoices);
+  const lockRef=ref('blocchiPosti',requestId),fingerprint=M.fingerprint(showId,requested,customer,choices);
   const expiresAt=Timestamp.fromMillis(Date.now()+60*60000),createdAt=Timestamp.now();
   const hold=await store.mutate(showId,[lockRef],ctx=>{
     const old=ctx.docs[0];
-    if(old){if(old.fingerprint!==fingerprint)M.fail('Richiesta già usata con dati diversi');if(old.status!=='pending' || Date.now()>=deadline(old))M.fail('Tentativo terminato. Ricarica la pagina.');return {...old,id:requestId};}
+    if(old){
+      if(old.fingerprint!==fingerprint)M.fail('Richiesta già usata con dati diversi');
+      if(old.status!=='pending' || Date.now()>=deadline(old))M.fail('Tentativo terminato. Ricarica la pagina.');
+      if(input.expectedTotalCents!==undefined && input.expectedTotalCents!==old.amountTotal)
+        M.fail('Per questi posti è già in corso un pagamento con un importo diverso. Riprova dopo lo sblocco.');
+      const topUp=Object.values(old.seatPrices || {}).find(price=>price.topUpCents)?.topUpCents ?? 0;
+      if(input.expectedReducedTopUpCents!==undefined && input.expectedReducedTopUpCents!==topUp)
+        M.fail('È già in corso un pagamento con condizioni diverse. Riprova dopo lo sblocco.');
+      return {...old,id:requestId};
+    }
     M.assertCurrentLayout(ctx.show,input.seatMapKey);
     M.checkoutAllowed(ctx.show,ctx.claims,requested);
     M.assign(ctx.claims,requested,{type:'lock',id:requestId});
     const lock={showId,seatMapKey:M.layoutId(ctx.show),seats:requested,customer,fingerprint,status:'pending',expiresAt,createdAt,releaseAfter:Timestamp.fromMillis(Date.now()+HOLD_MS),stripeLivemode:/^[sr]k_live_/.test(process.env.STRIPE_SECRET_KEY||''),
-      ...ticketPrice(ctx.show.prezzoBase,requested.length,'online'),showTitle:ctx.show.titolo,showDateTime:new Date(M.millis(ctx.show.data)).toISOString()};
+      ...publicPrice(ctx.show,requested,choices,'online',input),showTitle:ctx.show.titolo,showDateTime:new Date(M.millis(ctx.show.data)).toISOString()};
     ctx.set(lockRef,lock);return {...lock,id:requestId};
   });
   // A failed HTTP response does NOT mean Stripe failed to create the session.
@@ -234,7 +287,8 @@ exports.createCashReservation=callable(async input=>{
   const requestId=input.requestId;
   if(!/^[a-f0-9-]{36}$/i.test(requestId || ''))M.fail('Richiesta non valida');
   const bookingId=`cash_${requestId}`,bookingRef=ref('prenotazioni',bookingId),requestRef=ref('cashRequests',requestId);
-  const fingerprint=M.fingerprint(showId,requested,customer);
+  const choices=normalizeChoices(requested,input.ticketChoices);
+  const fingerprint=M.fingerprint(showId,requested,customer,choices);
   await store.mutate(showId,[requestRef,bookingRef],ctx=>{
     const receipt=ctx.docs[0];
     if(receipt){
@@ -244,6 +298,10 @@ exports.createCashReservation=callable(async input=>{
     }
     M.assertCurrentLayout(ctx.show,input.seatMapKey);
     M.reservationAllowed(ctx.show);
+    if(ctx.show.modalitaCassa==='solo-online')M.fail('Per questo spettacolo è richiesto il pagamento online.');
+    const attendanceNoticeAccepted=ctx.show.modalitaCassa==='conferma';
+    if(attendanceNoticeAccepted && input.acceptCashAttendance!==true)
+      M.fail('Leggi e conferma le condizioni della prenotazione con pagamento in cassa.');
     const remaining=M.availability(showId,ctx.show,ctx.claims).onlineBookingRemaining;
     const beyondOnlineLimit=remaining!==null && requested.length>remaining;
     // assign() inside putBooking rejects occupied seats and active Stripe holds.
@@ -251,7 +309,7 @@ exports.createCashReservation=callable(async input=>{
       ...customer,showId,seatMapKey:M.layoutId(ctx.show),showTitle:ctx.show.titolo,
       showDateTime:new Date(M.millis(ctx.show.data)).toISOString(),seats:requested,
       status:'manual_unpaid',pagato:false,paymentMethod:'cash',metodoPagamento:'Cassa',
-      source:'public_cash',beyondOnlineLimit,...ticketPrice(ctx.show.prezzoBase,requested.length,'cash'),
+      source:'public_cash',beyondOnlineLimit,attendanceNoticeAccepted,...publicPrice(ctx.show,requested,choices,'cash',input),
       cancellationNotice:'Puoi disdire fino a '+cancellationNoticeHours+' ore prima dello spettacolo.',
       createdAt:FieldValue.serverTimestamp(),
     });
@@ -272,7 +330,7 @@ exports.getCashReservationStatus=callable(async({bookingId})=>{
   if(b.source!=='public_cash')M.fail('Riferimento non valido');
   const job=await ref('emailJobs',bookingId).get();
   return {status:'confirmed',paymentMethod:'cash',showTitle:b.showTitle,showDateTime:b.showDateTime,
-    seats:b.seats,amountTotal:b.amountTotal,emailStatus:job.data()?.customerSent?'sent':'pending'};
+    seats:b.seats,amountTotal:b.amountTotal,ticketGroups:ticketGroups(b.seatPrices),emailStatus:job.data()?.customerSent?'sent':'pending'};
 });
 
 async function applySession(session) {
@@ -298,6 +356,7 @@ async function applySession(session) {
     const booking={...(lock.customer || {}),showId,seatMapKey:M.layoutId(ctx.show),showTitle:lock.showTitle || ctx.show.titolo,
       showDateTime:lock.showDateTime || new Date(M.millis(ctx.show.data)).toISOString(),seats:lock.seats,
       ...(Number.isSafeInteger(lock.originalUnitPriceCents) && Number.isSafeInteger(lock.onlineFeePerSeatCents) ? {originalUnitPriceCents:lock.originalUnitPriceCents,onlineFeePerSeatCents:lock.onlineFeePerSeatCents} : {}),
+      ...(lock.seatPrices ? {seatPrices:lock.seatPrices} : {}),
       status:'paid',pagato:true,paymentMethod:'online',stripeSessionId:session.id,amountTotal:session.amount_total,
       createdAt:FieldValue.serverTimestamp(),paidAt:FieldValue.serverTimestamp(),source:'stripe'};
     putBooking(ctx,bookingRef,booking);
@@ -351,7 +410,7 @@ exports.retryBookingEmail=callable(async({id})=>{await deliverEmail(db,M.id(id))
 // Attendance requests apply only to unpaid cash reservations.
 exports.expireCheckoutHolds=onSchedule({...checkoutEmailOptions,schedule:'every 1 minutes',timeZone:'Europe/Rome',timeoutSeconds:300,retryCount:2,maxInstances:1},()=>lifecycle.sweep());
 const {makeAttendance}=require('./attendance.cjs');
-const attendance=makeAttendance({enabled:process.env.ENABLE_CASH_ATTENDANCE==='true',db,store,baseUrl:'https://europe-west1-'+(process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'artenauta-teatro-booking')+'.cloudfunctions.net/confirmCashAttendance'});
+const attendance=makeAttendance({enabled:process.env.ENABLE_CASH_ATTENDANCE==='true',requirePriorNotice:true,db,store,baseUrl:'https://europe-west1-'+(process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT || 'artenauta-teatro-booking')+'.cloudfunctions.net/confirmCashAttendance'});
 exports.adminRequestCashAttendance=callable(({id})=>attendance.request(id),true,emailOptions);
 exports.adminListAttendanceRequests=callable(({showId})=>attendance.list(showId),true);
 exports.adminRevokeAttendanceRequest=callable(({id})=>attendance.revoke(id),true);
@@ -372,3 +431,7 @@ const cancellationMailer=require('./cancellation-email.cjs').makeCancellationMai
 exports.notifyBookingCancellation=onDocumentCreated({secrets:['BREVO_API_KEY'],document:'cancellationEmailJobs/{id}',retry:true,maxInstances:1,concurrency:1},event=>cancellationMailer.deliver(event.params.id));
 exports.retryCancellationEmails=onSchedule({secrets:['BREVO_API_KEY'],schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:120,maxInstances:1},()=>cancellationMailer.sweep());
 
+
+exports.adminSaveSubscriber=callable(data=>subscribers.save(data),true);
+exports.adminAssignSubscriber=callable(data=>subscribers.assign(data),true);
+exports.adminRemoveSubscriber=callable(data=>subscribers.remove(data),true);

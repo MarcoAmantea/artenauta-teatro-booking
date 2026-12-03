@@ -5,7 +5,7 @@ const M=require('./model.cjs');
 const {emailParams}=require('./email-payload.cjs');
 const {formatEmailDate}=require('./email-format.cjs');
 const DAY=24*60*60*1000;
-const eligible=b=>!!b && b.paymentMethod==='cash' && b.status==='manual_unpaid' && b.pagato!==true;
+const eligible=b=>!!b && b.paymentMethod==='cash' && b.status==='manual_unpaid' && b.pagato!==true && !b.accredito;
 const hash=token=>crypto.createHash('sha256').update(token).digest('hex');
 const withoutDeadline=r=>{const {expiresAtMs,...rest}=r;return rest;};
 const date=formatEmailDate;
@@ -19,7 +19,7 @@ async function sendAttendanceEmail(booking,id,url,deadline,show) {
     email_cta_label:'Conferma la presenza',email_cta_url:url,is_attendance_request:true};
   await sendSpectatorEmail(params);
 }
-function makeAttendance({enabled=true,db,store,send=sendAttendanceEmail,now=Date.now,baseUrl}) {
+function makeAttendance({enabled=true,requirePriorNotice=false,db,store,send=sendAttendanceEmail,now=Date.now,baseUrl}) {
   const requestRef=id=>db.collection('attendanceRequests').doc(M.id(id));
   const bookingRef=id=>db.collection('prenotazioni').doc(M.id(id));
   async function request(id) {
@@ -30,6 +30,7 @@ function makeAttendance({enabled=true,db,store,send=sendAttendanceEmail,now=Date
     const prepared=await store.mutate(showId,[bRef,rRef],ctx=>{
       const [b,r]=ctx.docs;
       if(!eligible(b))M.fail('La richiesta è riservata alle prenotazioni con pagamento in cassa ancora non pagate.');
+      if(requirePriorNotice && b.attendanceNoticeAccepted!==true)M.fail('La prenotazione non prevedeva la conferma di presenza. Contatta direttamente lo spettatore.');
       if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(b.email || ''))M.fail('Questa prenotazione non ha un’email valida.');
       if(!Number.isFinite(M.millis(ctx.show.data)) || M.millis(ctx.show.data)<=started+DAY)M.fail('Mancano meno di 24 ore allo spettacolo: contatta direttamente lo spettatore.');
       if(r?.status==='pending' || r?.status==='confirmed')return {existing:true,status:r.status};

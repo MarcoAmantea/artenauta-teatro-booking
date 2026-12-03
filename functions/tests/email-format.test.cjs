@@ -17,8 +17,13 @@ test('seat labels include the actual row and distinguish chairs from auditorium 
  assert.equal(describeSeats(['C15','A1']),'Fila C · Poltrona 15\nFila A · Poltrona 1');
 });
 test('Diana seats are labelled by their actual rows',()=>{
- const room=require('../auditorium-layout.json');
- room.map.forEach((row,i)=>row.filter(Boolean).forEach(id=>assert.ok(describeSeats([id]).startsWith('Fila '+room.rowLabels[i]+' · Poltrona '))));
+ const room=require('../diana-official-layout.json');
+ for(const [index,row] of room.map.entries()) {
+  for(const id of row.filter(Boolean)) {
+   const type=id.includes('PMR') ? 'Posto accessibile' : 'Poltrona';
+   assert.ok(describeSeats([id]).startsWith('Fila '+room.rowLabels[index]+' · '+type+' '));
+  }
+ }
 });
 test('both email recipients get local dates, readable seats and dynamic headings',()=>{
  for(const kind of ['customer','admin']){const p=emailParams({showTitle:'ZINGARI',showDateTime:'2026-11-15T17:15:00Z',seats:['24','25'],paymentMethod:'cash'},'id',kind,'test@example.com');assert.match(p.show_date_time,/18:15/);assert.match(p.seats,/Fila 3/);assert.ok(p.email_heading);assert.equal(p.is_attendance_request,false);assert.match(p.email_note,kind==='admin'?/Cassa/:/48 ore/);}

@@ -10,11 +10,11 @@ let app,db,store;
 before(()=>{if(enabled){app=initializeApp({projectId:'demo-artenauta-attendance-tests'},'attendance');db=getFirestore(app);store=makeStore(db,FieldValue);}});
 after(async()=>{if(app)await deleteApp(app);});
 const scenario=(name,fn)=>test(name,{skip:!enabled},fn);
-async function fixture(extra={},sendFailure=false){
+async function fixture(extra={},sendFailure=false,requirePriorNotice=false){
  const showId=crypto.randomUUID(),id=crypto.randomUUID();let clock=Date.now(),messages=[];
  await db.collection('spettacoli').doc(showId).set({titolo:'Prova auditorium',data:'2099-01-01',prezzoBase:1200});
  await db.collection('prenotazioni').doc(id).set({showId,showTitle:'Prova auditorium',email:'fixture@example.com',firstName:'Test',lastName:'Locale',seats:['A1','A2'],status:'manual_unpaid',paymentMethod:'cash',...extra});
- const service=makeAttendance({db,store,now:()=>clock,baseUrl:'https://example.com/confirm',send:async(b,id,url)=>{if(sendFailure)throw new Error('provider unavailable');messages.push(url);}});
+ const service=makeAttendance({db,store,requirePriorNotice,now:()=>clock,baseUrl:'https://example.com/confirm',send:async(b,id,url)=>{if(sendFailure)throw new Error('provider unavailable');messages.push(url);}});
  return {id,showId,service,messages,advance:n=>{clock+=n;},getBooking:async()=>(await db.collection('prenotazioni').doc(id).get()).data(),getRequest:async()=>(await db.collection('attendanceRequests').doc(id).get()).data(),token:()=>new URL(messages[0]).searchParams.get('token')};
 }
 scenario('cash request is idempotent and starts a 24-hour deadline after successful send',async()=>{
@@ -74,3 +74,14 @@ scenario('scheduled sweep finds expired requests and frees seats without an open
  const f=await fixture();await f.service.request(f.id);f.advance(DAY+1000);const result=await f.service.sweep();assert.ok(result.cancelled>=1);assert.equal(await f.getBooking(),undefined);
 });
 
+
+scenario('attendance expiry can only be requested for an unpaid reservation with prior notice',async()=>{
+ const legacy=await fixture({},false,true);
+ await assert.rejects(legacy.service.request(legacy.id),/non prevedeva la conferma/);
+ assert.equal(legacy.messages.length,0);
+ const accepted=await fixture({attendanceNoticeAccepted:true},false,true);
+ await accepted.service.request(accepted.id);
+ accepted.advance(DAY+1000);
+ assert.equal(await accepted.service.expire(accepted.id),true);
+ assert.equal(await accepted.getBooking(),undefined);
+});

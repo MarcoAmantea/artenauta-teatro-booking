@@ -214,10 +214,124 @@ scenario('Diana: joins the official map only on new dates or when an existing da
   const occupied=crypto.randomUUID(), empty=crypto.randomUUID();
   await db.collection('spettacoli').doc(occupied).set(sample);
   await db.collection('spettacoli').doc(empty).set(sample);
-  await call('adminAddBooking',{id:crypto.randomUUID(),data:{seatMapKey:'diana-demo',showId:occupied,seats:['A1'],status:'manual_unpaid'}});
+  await db.collection('prenotazioni').doc(crypto.randomUUID()).set({showId:occupied,seats:['A1'],status:'manual_unpaid'});
   await assert.rejects(call('adminSaveShow',{id:occupied,data:{seatMapKey:officialLayoutId}}),/prenotazioni/);
   await call('adminSaveShow',{id:empty,data:{seatMapKey:officialLayoutId}});
   await assert.rejects(call('adminAddBooking',{id:crypto.randomUUID(),data:{seatMapKey:'diana-demo',showId:empty,seats:['A1'],status:'manual_unpaid'}}),/piantina è cambiata/);
   await call('adminAddBooking',{id:crypto.randomUUID(),data:{showId:empty,seats:['A0','L-PMR3','Z10'],status:'manual_unpaid'}});
   assert.deepEqual((await db.collection('showAvailability').doc(empty).get()).data().reservedSeats,['A0','L-PMR3','Z10']);
+});
+
+scenario('subscribers: reserve preferred seats, move replicas atomically, and release after confirmation',async()=>{
+  const id=crypto.randomUUID(), title='Rassegna '+id, createDate=async(day,reserveSubscribers=false)=>{
+    const showId=crypto.randomUUID();await call('adminSaveShow',{id:showId,data:{titolo:title,data:'2099-01-'+day,prezzoBase:1200,reserveSubscribers}});return showId;
+  };
+  const profile={id,firstName:'Ada',lastName:'Verdi',active:true,preferredSeat:'A0',phone:'3310000000',email:'ada@example.com'};
+  await assert.rejects(call('adminSaveSubscriber',profile,false),{code:'permission-denied'});
+  await call('adminSaveSubscriber',profile);
+  const first=await createDate('12',true), second=await createDate('13');
+  const snapshot=async showId=>(await db.collection('showAvailability').doc(showId).get()).data();
+  assert.deepEqual((await snapshot(first)).subscriberSeats,['A0']);
+  await call('adminSetSeatBlocked',{showId:second,seat:'Z10',blocked:true});
+  const move={id,showId:second,seat:'Z10',previousShowId:first,previousSeat:'A0'};
+  await assert.rejects(call('adminAssignSubscriber',move),/disponibile/);
+  assert.deepEqual((await snapshot(first)).subscriberSeats,['A0']);
+  await call('adminSetSeatBlocked',{showId:second,seat:'Z10',blocked:false});
+  await call('adminAssignSubscriber',move);
+  assert.deepEqual((await snapshot(first)).subscriberSeats,[]);
+  assert.deepEqual((await snapshot(second)).subscriberSeats,['Z10']);
+  const booking=(await db.collection('prenotazioni').where('showId','==',second).get()).docs[0];
+  assert.equal(booking.data().amountTotal,0);assert.equal(booking.data().email,profile.email);
+  assert.equal((await db.collection('emailJobs').doc(booking.id).get()).exists,false);
+  await assert.rejects(call('adminDeleteBooking',{id:booking.id}),/Abbonati/);
+  await assert.rejects(call('adminRemoveSubscriber',{id,expectedSeats:{}}),/cambiati/);
+  await call('adminRemoveSubscriber',{id,expectedSeats:{[second]:'Z10'}});
+  assert.deepEqual((await snapshot(second)).subscriberSeats,[]);
+  assert.equal((await db.collection('subscribers').doc(id).get()).exists,false);
+});
+
+scenario('mixed tariffs are validated and saved per seat, including cash receipts and payment changes',async()=>{
+  const showId=await show(),customer={firstName:'Test',lastName:'Local',email:'test@example.com',phone:'39000000000'};
+  const data={showId,seats:['A1','A2','A3'],ticketChoices:{A2:'under25',A3:'over65'},customer,requestId:crypto.randomUUID()};
+  await assert.rejects(call('createCashReservation',data,false),/tariffa unica/);
+  await call('adminSaveShow',{id:showId,data:{prezzoBase:1500,riduzioniAttive:true,prezzoRidotto:1300}});
+  await assert.rejects(call('createCashReservation',{...data,expectedTotalCents:4150},false),/tariffe sono cambiate/);
+  await assert.rejects(call('createCashReservation',{...data,ticketChoices:{A4:'under25'}},false),/Tariffa o posto/);
+  const {bookingId}=await call('createCashReservation',{...data,expectedTotalCents:4100},false);
+  assert.equal((await call('createCashReservation',{...data,expectedTotalCents:4100},false)).bookingId,bookingId);
+  await assert.rejects(call('createCashReservation',{...data,ticketChoices:{A2:'over65',A3:'over65'}},false),/dati diversi/);
+  const receipt=await call('getCashReservationStatus',{bookingId},false);
+  assert.equal(receipt.amountTotal,4100);
+  assert.deepEqual(receipt.ticketGroups.find(group=>group.label==='Ridotto under 25').seats,['A2']);
+  await call('adminSaveShow',{id:showId,data:{prezzoBase:2500,riduzioniAttive:false,prezzoRidotto:null}});
+  await call('adminSetSeatPayment',{id:bookingId,seat:'A2',status:'paid'});
+  const bookings=(await db.collection('prenotazioni').where('showId','==',showId).get()).docs.map(doc=>doc.data());
+  const paid=bookings.find(booking=>booking.status==='paid');
+  assert.equal(paid.amountTotal,1350);
+  assert.deepEqual(paid.seatPrices.A2,{category:'under25',baseCents:1300,amountCents:1350});
+  await call('adminRemoveSeat',{id:bookingId,seat:'A1'});
+  const remaining=(await db.collection('prenotazioni').doc(bookingId).get()).data();
+  assert.equal(remaining.amountTotal,1300);
+  assert.deepEqual(Object.keys(remaining.seatPrices),['A3']);
+});
+
+scenario('Stripe groups mixed prices and the webhook preserves them after a tariff edit',async t=>{
+  const showId=await show(),requestId=crypto.randomUUID(),id='cs_test_'+crypto.randomUUID().replaceAll('-','');
+  await call('adminSaveShow',{id:showId,data:{prezzoBase:1500,riduzioniAttive:true,prezzoRidotto:1300}});
+  const checkout=new Stripe('sk_test_local_fixture').checkout.sessions;
+  const checkoutCreate=t.mock.method(Object.getPrototypeOf(checkout),'create',
+    async ()=>({id,status:'open',url:'https://checkout.stripe.com/test-fixture'}));
+  const result=await call('createCheckoutSession',{
+    showId,requestId,seats:['A1','A2','A3','A4'],ticketChoices:{A2:'over65',A3:'under25',A4:'under25'},
+    expectedTotalCents:5600,customer:{firstName:'Test',lastName:'Local',email:'test@example.com',phone:'39000000000'},
+  },false);
+  assert.equal(result.url,'https://checkout.stripe.com/test-fixture');
+  assert.equal(checkoutCreate.mock.callCount(),1);
+  const items=checkoutCreate.mock.calls[0].arguments[0].line_items;
+  assert.deepEqual(items.map(item=>[item.price_data.unit_amount,item.quantity]),[[1550,1],[1350,1],[1350,2]]);
+  await call('adminSaveShow',{id:showId,data:{prezzoBase:2500,riduzioniAttive:false,prezzoRidotto:null}});
+  const session={id,metadata:{showId,lockId:requestId},status:'complete',payment_status:'paid',currency:'eur',amount_total:5600};
+  assert.equal((await event(session)).code,200);
+  const booking=(await db.collection('prenotazioni').doc(id).get()).data();
+  assert.equal(booking.seatPrices.A2.category,'over65');
+  assert.equal(booking.seatPrices.A3.amountCents,1350);
+  assert.equal(booking.amountTotal,5600);
+});
+
+scenario('cash booking modes enforce consent and preserve verified reduced seats and agreed top-ups',async()=>{
+  const showId=await show(),customer={firstName:'Test',lastName:'Local',phone:'39000000000',email:'test@example.com'};
+  const data={showId,seats:['A1','A2'],customer,requestId:crypto.randomUUID(),ticketChoices:{A2:'under25'}};
+  const save=data=>call('adminSaveShow',{id:showId,data});
+  await save({prezzoBase:1500,riduzioniAttive:true,prezzoRidotto:1300,integrazioneRidotti:true,modalitaCassa:'conferma'});
+  await assert.rejects(call('createCashReservation',data,false),/condizioni della prenotazione/);
+  const accepted={...data,acceptCashAttendance:true,expectedReducedTopUpCents:200};
+  await assert.rejects(call('createCashReservation',{...accepted,expectedReducedTopUpCents:100},false),/condizioni della riduzione/);
+  const {bookingId}=await call('createCashReservation',accepted,false);
+  const bookingRef=db.collection('prenotazioni').doc(bookingId);
+  let booking=(await bookingRef.get()).data();
+  assert.equal(booking.attendanceNoticeAccepted,true);
+  assert.equal(booking.seatPrices.A2.topUpCents,200);
+  assert.equal(booking.amountTotal,2800);
+  const {emailParams}=require('../email-payload.cjs');
+  const params=emailParams(booking,bookingId,'customer',customer.email,{});
+  assert.match(params.reduction_document_notice,/documento d’identità/);
+  assert.match(params.reduction_document_notice,/2,00/);
+  assert.match(params.cash_attendance_notice,/24 ore/);
+  const toggle=(seat,verified,admin=true)=>call('adminSetReductionVerified',{id:bookingId,seat,verified},admin);
+  await assert.rejects(toggle('A2',true,false),{code:'permission-denied'});
+  await assert.rejects(toggle('A1',true),/biglietto ridotto/);
+  await toggle('A2',true);
+  assert.equal((await bookingRef.get()).data().seatPrices.A2.reductionVerified,true);
+  await toggle('A2',false);
+  assert.equal((await bookingRef.get()).data().seatPrices.A2.reductionVerified,false);
+  await toggle('A2',true);
+  await call('adminSetSeatPayment',{id:bookingId,seat:'A2',status:'manual_paid'});
+  const split=(await db.collection('prenotazioni').where('showId','==',showId).get()).docs.map(doc=>doc.data()).find(item=>item.status==='manual_paid');
+  assert.equal(split.seatPrices.A2.reductionVerified,true);
+  assert.equal(split.seatPrices.A2.topUpCents,200);
+  assert.deepEqual(Object.keys((await bookingRef.get()).data().seatPrices),['A1']);
+  await save({modalitaCassa:'solo-online',integrazioneRidotti:false});
+  await assert.rejects(call('createCashReservation',{...data,requestId:crypto.randomUUID(),seats:['A3'],ticketChoices:{}},false),/richiesto il pagamento online/);
+  await call('adminAddBooking',{id:crypto.randomUUID(),data:{showId,seats:['A3'],status:'manual_unpaid'}});
+  assert.equal((await call('createCashReservation',accepted,false)).bookingId,bookingId);
 });
