@@ -1,3 +1,4 @@
+import { isStaffPreview } from '../lib/staffPreview';
 import { programmeCategory } from '../lib/programme.mjs';
 import { isAuditorium } from '../lib/venues.mjs';
 import { configured } from '../lib/firebase';
@@ -315,6 +316,7 @@ export default function PublicBookingPage({ soundtrack }) {
     try {
       const fingerprint = JSON.stringify([paymentMethod, selectedShow.id, seatMapKey, effectiveSelectedSeats, ticketChoices, form]);
       if (checkoutAttempt.current?.fingerprint !== fingerprint) checkoutAttempt.current = { fingerprint, requestId: crypto.randomUUID() };
+      if (isStaffPreview()) throw new Error("Anteprima staff. Le prenotazioni sono disattivate.");
       const response = await invoke(paymentMethod === 'cash' ? 'reserve-cash' : 'create-checkout', {
         requestId: checkoutAttempt.current.requestId,
         showId: selectedShow.id,
@@ -592,10 +594,10 @@ export default function PublicBookingPage({ soundtrack }) {
             </p>}
             <button
               type="submit"
-              disabled={!configured || loading || bookingClosed || !paymentMethod || paymentBlocked || !availabilityReady || !effectiveSelectedSeats.length || effectiveSelectedSeats.length > maxSeats}
+              disabled={isStaffPreview() || !configured || loading || bookingClosed || !paymentMethod || paymentBlocked || !availabilityReady || !effectiveSelectedSeats.length || effectiveSelectedSeats.length > maxSeats}
               className="inline-flex w-full items-center justify-center gap-2 rounded-[18px] bg-red-600 px-5 py-3 text-sm font-black uppercase tracking-[0.14em] text-white transition hover:bg-red-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {bookingClosed ? 'Prenotazioni chiuse' : loading ? (paymentMethod === 'cash' ? 'Prenotazione in corso…' : 'Apertura checkout…') : paymentMethod === 'cash' ? 'Conferma e ricevi l’email' : paymentMethod === 'online' ? 'Vai al pagamento' : 'Scegli come pagare'}
+              {isStaffPreview() ? 'Prenotazioni disattivate in anteprima' : bookingClosed ? 'Prenotazioni chiuse' : loading ? (paymentMethod === 'cash' ? 'Prenotazione in corso…' : 'Apertura checkout…') : paymentMethod === 'cash' ? 'Conferma e ricevi l’email' : paymentMethod === 'online' ? 'Vai al pagamento' : 'Scegli come pagare'}
               <ArrowRight className="h-4 w-4" />
             </button>
             {!configured && <p className="text-sm opacity-80">La prenotazione è disponibile sul sito pubblicato.</p>}

@@ -1,3 +1,4 @@
+import { isStaffPreview } from './lib/staffPreview';
 import EveningGuide from './pages/EveningGuide';
 import CheckoutCancellation from './components/CheckoutCancellation';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -60,6 +61,7 @@ export default function App() {
       <CheckoutCancellation />
       <div id="top" className={isAdminRoute ? 'min-h-screen bg-white text-black' : welcome ? 'cinematic-public ar-landing-shell' : 'min-h-screen cinematic-public'}>
         {!isAdminRoute && !welcome && <PublicNav soundtrack={soundtrack} />}
+        {isStaffPreview() && !isAdminRoute && <p className="ar-demo-banner">Anteprima staff · Prenotazioni disattivate · <a href="/anteprima-staff/esci">Esci</a></p>}
         {demo && !isAdminRoute && !welcome && <p className="ar-demo-banner">Anteprima locale · Spettacoli di esempio</p>}
         <main ref={main} tabIndex={-1} className={isAdminRoute || welcome ? undefined : 'mx-auto max-w-7xl px-4 py-6 md:px-6 md:py-8'}>
           <Suspense fallback={<p role="status">Caricamento…</p>}>
