@@ -1,3 +1,4 @@
+import { isStaffPreview } from '../lib/staffPreview';
 import { ArrowUp, MapPin } from 'lucide-react';
 import { FaFacebook, FaGlobe, FaInstagram } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
@@ -46,6 +47,7 @@ export default function TheatreFooter() {
         </div>
         <div className="ar-footer-bottom">
           <span>© {new Date().getFullYear()} Artenauta Teatro</span><Link to="/admin">Area riservata</Link>
+          {isStaffPreview() && <a href="/anteprima-staff/esci">Esci</a>}
         </div>
       </div>
     </footer>
