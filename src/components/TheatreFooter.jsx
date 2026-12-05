@@ -47,7 +47,7 @@ export default function TheatreFooter() {
         </div>
         <div className="ar-footer-bottom">
           <span>© {new Date().getFullYear()} Artenauta Teatro</span><Link to="/admin">Area riservata</Link>
-          {isStaffPreview() && <a href="/anteprima-staff/esci">Esci</a>}
+          {isStaffPreview() && <a href="/accesso-staff/esci">Esci</a>}
         </div>
       </div>
     </footer>
