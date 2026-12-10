@@ -2,7 +2,7 @@
 
 const limit=420000;
 const scheduleKinds=new Set(['news','press','video','presskit','section','guide','production']);
-const videoPath=entry=>['video','production'].includes(entry.kind)&&/^video:[a-f0-9-]{36}\/video\.(mp4|webm)$/.test(entry.video?.file||'')?entry.video.file:'';
+const videoPath=entry=>['video','production','tour'].includes(entry.kind)&&/^video:[a-f0-9-]{36}\/video\.(mp4|webm)$/.test(entry.video?.file||'')?entry.video.file:'';
 const ids=(items,prefix,refs)=>[...new Set(items.flatMap(refs).filter(ref=>typeof ref==='string'&&ref.startsWith(prefix)).map(ref=>ref.slice(prefix.length)))];
 const read=snapshot=>{
   if(!snapshot.exists)return null;

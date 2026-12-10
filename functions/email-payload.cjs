@@ -27,6 +27,8 @@ function emailParams(b,bookingId,kind,to,show,managementUrl='') {
     venue,address,box_office_email:boxOfficeEmail,box_office_phone:'+39 328 789 2486',
     logo_url:publicOrigin()?publicUrl('/logo-compagnia.png'):functionsUrl('bookingEmailLogo'),
     calendar_url:calendarUrl(b,show),
+    programme_url:!internal&&typeof b.showId==='string'&&/^[\w-]{1,120}$/.test(b.showId)
+      ? 'https://artenautateatro.it/programma-di-sala.html?show='+encodeURIComponent(b.showId):'',
     email_heading:internal?'Nuova prenotazione':'Prenotazione confermata',
     email_eyebrow:internal?(kind==='boxoffice'?'Notifica al botteghino':'Notifica alla compagnia'):'Prenotazione confermata',
     email_intro:internal?'Una nuova prenotazione è stata registrata.':cashPaid?'Pagamento ricevuto al botteghino. I tuoi posti sono confermati.':cash?'I tuoi posti sono riservati. Pagherai in cassa.':'Pagamento ricevuto. I tuoi posti sono confermati.',

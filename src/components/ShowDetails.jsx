@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, X, Theater } from 'lucide-react';
+import { programmeLink } from '../lib/showProgrammeLink';
 import './show-details.css';
 
 export default function ShowDetails({show,onClose,onDates}) {
   const dialog=useRef(null);
+  const programme=programmeLink(show.id);
   const [imageFailed,setImageFailed]=useState(false);
   const text=value=>Array.isArray(value)?value.join(', '):typeof value==='string'?value.trim():'';
   const plot=text(show.descrizione),director=text(show.regista),cast=text(show.attori);
@@ -24,6 +26,6 @@ export default function ShowDetails({show,onClose,onDates}) {
       {(director || cast) && <dl>{director && <div><dt>Regia</dt><dd>{director}</dd></div>}{cast && <div><dt>In scena</dt><dd>{cast}</dd></div>}</dl>}
       {!plot && !director && !cast && <p className="sa-show-details-empty">I dettagli dello spettacolo saranno disponibili a breve.</p>}
     </div>
-    <footer><button type="button" onClick={onDates}>Vedi date <ArrowRight size={20}/></button></footer>
+    <footer><button type="button" onClick={onDates}>Vedi date <ArrowRight size={20}/></button>{programme && <a className="sa-programme-link" href={programme} target="_blank" rel="noopener">Programma di sala <span aria-hidden="true">↗</span></a>}</footer>
   </dialog>;
 }

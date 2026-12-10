@@ -11,6 +11,7 @@ import SeatMap from '../components/SeatMap';
 import { chooseBestSeats } from '../lib/bestSeats.mjs';
 import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, isAccessibleSeat } from '../lib/seatMaps';
 import Seo from '../components/Seo';
+import { programmeLink } from '../lib/showProgrammeLink';
 import bookingPolicy from '../../functions/booking-policy.json';
 import MusicControl from '../components/Soundtrack';
 import SeatTariffPicker from '../components/SeatTariffPicker';
@@ -441,6 +442,7 @@ export default function PublicBookingPage({ soundtrack }) {
             const category = programmeCategory(shows, selectedShow);
             navigate('/home?categoria=' + category + '&repliche=' + encodeURIComponent(selectedShow.id));
           }}>Cambia data</button></div>
+          {programmeLink(selectedShow.id) && <a className="sa-booking-programme" href={programmeLink(selectedShow.id)} target="_blank" rel="noopener">Programma di sala <span aria-hidden="true">↗</span></a>}
           <p className="sa-booking-price">{reductions && 'Da '}{formatMoney(minimumPrice(selectedShow) / 100)} a posto</p>
         </header>
         {bookingClosed ? (

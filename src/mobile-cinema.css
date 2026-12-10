@@ -8,6 +8,7 @@
 .cinematic-public .sa-booking-heading h1 {font-size:clamp(26px,4vw,42px);margin:6px 0 14px;}
 .sa-booking-venue {font-size:13px;color:#aaa;}
 .sa-booking-session {display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:8px;font-size:13px;}
+.sa-booking-programme {display:inline-flex;align-items:center;gap:6px;min-height:44px;color:inherit;font-size:.86rem;font-weight:700;text-decoration:underline;text-underline-offset:4px;}
 .sa-booking-session button {min-height:44px;text-decoration:underline;text-underline-offset:4px;white-space:nowrap;}
 .sa-booking-price {font-size:12px;color:#d00026;margin-top:3px;}
 .sa-mobile-selected {display:none;}
