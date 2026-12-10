@@ -16,6 +16,7 @@ const {makeStore}=require('./store.cjs');
 const {membershipService,series}=require('./subscribers.cjs');
 const {deliverEmail}=require('./email.cjs');
 const settings=require('./site-settings.cjs');
+const {publishScheduled}=require('./editorial-schedule.cjs');
 initializeApp();
 const db=getFirestore();
 
@@ -498,6 +499,7 @@ exports.adminListAttendanceRequests=callable(({showId})=>attendance.list(showId)
 exports.adminRevokeAttendanceRequest=callable(({id})=>attendance.revoke(id),true);
 exports.confirmCashAttendance=onRequest({invoker:'public'},require('./attendance-http.cjs').handler(attendance));
 exports.dispatchCashAttendance=onSchedule({...emailOptions,schedule:'every 2 minutes',timeZone:'Europe/Rome',timeoutSeconds:150,maxInstances:1},()=>attendance.dispatch());
+exports.publishEditorialSchedule=onSchedule({schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:40,maxInstances:1,retryCount:1},()=>publishScheduled(db,()=>FieldValue.serverTimestamp()));
 exports.expireCashAttendance=onSchedule({schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:300,retryCount:3},()=>attendance.sweep());
 
 

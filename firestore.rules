@@ -6,18 +6,25 @@ service cloud.firestore {
       return request.auth != null && (request.auth.token.get('siteEditor', false) == true || isAdmin());
     }
     function validEditorial() {
-      return request.resource.data.keys().hasOnly(['payload','revision','updatedAt'])
+      return request.resource.data.keys().hasOnly(['payload','revision','updatedAt','mediaIds','documentIds','videoPaths'])
         && request.resource.data.payload is string && request.resource.data.payload.size() <= 420000
+        && request.resource.data.get('mediaIds', []) is list
+        && request.resource.data.get('mediaIds', []).size() <= 1200
+        && request.resource.data.get('documentIds', []) is list
+        && request.resource.data.get('documentIds', []).size() <= 180
+        && request.resource.data.get('videoPaths', []) is list
+        && request.resource.data.get('videoPaths', []).size() <= 180
         && request.resource.data.revision is int && request.resource.data.revision > 0
         && request.resource.data.updatedAt == request.time;
     }
     match /editoriale/{name} {
-      allow get: if name == 'public' || (name == 'draft' && isSiteEditor());
-      allow create, update: if name in ['public','draft'] && isSiteEditor() && validEditorial();
+      allow get: if name == 'public' || (isSiteEditor() && (name == 'draft' || name.matches('^history-[0-7]$')));
+      allow create, update: if isSiteEditor() && (name in ['public','draft'] || name.matches('^history-[0-7]$')) && validEditorial();
       allow list, delete: if false;
     }
     match /editorialMedia/{id} {
-      allow get: if resource.data.published == true || isSiteEditor();
+      allow get: if isSiteEditor() || resource.data.published == true ||
+        id in get(/databases/$(database)/documents/editoriale/public).data.get('mediaIds', []);
       allow create: if isSiteEditor() && id.matches('^[a-z0-9-]{1,89}$')
         && request.resource.data.keys().hasOnly(['image','published','createdAt'])
         && request.resource.data.image is string && request.resource.data.image.size() <= 310000
@@ -27,6 +34,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['published'])
         && request.resource.data.published == true;
       allow list, delete: if false;
+    }
+    match /editorialDocuments/{id} {
+      allow get: if isSiteEditor() || id in get(/databases/$(database)/documents/editoriale/public).data.get('documentIds', []);
+      allow create: if isSiteEditor() && id.matches('^[a-z0-9-]{1,89}$')
+        && request.resource.data.keys().hasOnly(['pdf','createdAt'])
+        && request.resource.data.pdf is string && request.resource.data.pdf.size() <= 800000
+        && request.resource.data.pdf.matches('^JVBERi0[A-Za-z0-9+/=]+$')
+        && request.resource.data.createdAt == request.time;
+      allow list, update, delete: if false;
     }
     match /spettacoli/{id} { allow read: if true; allow write: if false; }
     match /showAvailability/{id} { allow read: if true; allow write: if false; }

@@ -1,0 +1,23 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSiteEditor() {
+      return request.auth != null &&
+        (request.auth.token.get('siteEditor', false) == true ||
+         request.auth.token.get('admin', false) == true);
+    }
+    function published(id, file) {
+      let live = firestore.get(/databases/(default)/documents/editoriale/public);
+      return live != null && live.data != null && (id + '/' + file) in live.data.get('videoPaths', []);
+    }
+    match /editorialVideos/{id}/{file} {
+      allow get: if isSiteEditor() || published(id, file);
+      allow create: if isSiteEditor() && resource == null
+        && id.matches('^[a-f0-9-]{36}$')
+        && request.resource.size > 0 && request.resource.size <= 314572800
+        && ((file == 'video.mp4' && request.resource.contentType == 'video/mp4') ||
+            (file == 'video.webm' && request.resource.contentType == 'video/webm'));
+      allow list, update, delete: if false;
+    }
+  }
+}

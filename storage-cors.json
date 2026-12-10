@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://artenautateatro.it", "https://www.artenautateatro.it", "https://artenauta-teatro.netlify.app"],
+    "method": ["GET", "HEAD"],
+    "responseHeader": ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"],
+    "maxAgeSeconds": 3600
+  }
+]
