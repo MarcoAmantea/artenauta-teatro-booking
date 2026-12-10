@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { onIdTokenChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert, CreditCard, Download,
-  LogOut, Map as MapIcon, Search, Ticket, Users, X } from 'lucide-react';
+  LogOut, Map as MapIcon, Search, Ticket, UserPlus, Users, X } from 'lucide-react';
 import AuditoriumSeatMap from '../components/AuditoriumSeatMap';
-import { getSeatMapForShow, hasOfficialSeatMap, isAccessibleSeat } from '../lib/seatMaps';
+import BookingDrawer, { officeSeatLabel } from './BookingDrawer';
+import { getSeatMapForShow, hasOfficialSeatMap } from '../lib/seatMaps';
 import { callOffice, office, watchOfficeData } from './backend';
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
@@ -12,7 +13,7 @@ const clock = new Intl.DateTimeFormat('it-IT', {
 });
 const compare = new Intl.Collator('it-IT', { numeric: true, sensitivity: 'base' }).compare;
 const time = value => value?.toMillis?.() ?? new Date(value).getTime();
-const seatName = seat => isAccessibleSeat(seat) ? 'PMR ' + seat.slice(-1) : seat;
+const seatName = officeSeatLabel;
 const fold = text => String(text).normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('it');
 const emptyError = () => ({ text: '', error: false });
 
@@ -178,7 +179,9 @@ function Board({ show }) {
   const [tab, setTab] = useState('people');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(24);
-  const [onlyOpen, setOnlyOpen] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const [bookingSeats, setBookingSeats] = useState([]);
+  const [bookingOpen, setBookingOpen] = useState(false);
   const [rows, setRows] = useState(null);
   const [availability, setAvailability] = useState(null);
   const [peopleLive, setPeopleLive] = useState(false);
@@ -214,7 +217,7 @@ function Board({ show }) {
   }, [feedback]);
 
   const tickets = useMemo(() => (rows || []).flatMap(row => row.seats.map(seat => ({
-    ...row, seat, seatName: seatName(seat), ...row.tickets[seat], person: [row.firstName, row.lastName].filter(Boolean).join(' '),
+    ...row, seat, seatName: seatName(seat), ...row.tickets?.[seat], person: [row.firstName, row.lastName].filter(Boolean).join(' '),
   }))).sort((a, b) => compare(a.lastName, b.lastName) || compare(a.firstName, b.firstName) ||
     compare(a.seat, b.seat)), [rows]);
   const bySeat = useMemo(() => new Map(tickets.map(ticket => [ticket.seat, ticket])), [tickets]);
@@ -224,8 +227,11 @@ function Board({ show }) {
   const collected = tickets.filter(ticket => ticket.collected).length;
   const visible = tickets.filter(ticket => {
     const matches = fold([ticket.person, ticket.lastName + ' ' + ticket.firstName, ticket.seat, ticket.seatName].join(' '));
-    return (!onlyOpen || !ticket.collected || stateOf(ticket)[0] === 'unpaid') &&
-      search.split(/\s+/).every(word => matches.includes(word));
+    const unpaid = stateOf(ticket)[0] === 'unpaid';
+    const inFilter = filter === 'all' || (filter === 'open' && (unpaid || !ticket.collected)) ||
+      (filter === 'unpaid' && unpaid) || (filter === 'pickup' && !ticket.collected) ||
+      (filter === 'collected' && ticket.collected);
+    return inFilter && search.split(/\s+/).every(word => matches.includes(word));
   });
   const live = !failure && peopleLive && mapLive && !!rows;
 
@@ -249,7 +255,8 @@ function Board({ show }) {
     setFeedback(emptyError());
     try {
       await callOffice('boxOfficeConfirm', { showId: show.id, id: ticket.id, seat: ticket.seat, action });
-      const descriptions = { pay: 'Pagamento registrato', collect: 'Ritiro registrato', both: 'Pagamento e ritiro registrati' };
+      const descriptions = { pay: 'Pagamento registrato', unpay: 'Pagamento al botteghino annullato',
+        collect: 'Ritiro registrato', uncollect: 'Ritiro annullato', both: 'Pagamento e ritiro registrati' };
       setFeedback({ text: descriptions[action] + ' · ' + ticket.seatName, error: false });
     } catch (error) {
       setFeedback({ text: error.message || 'Conferma non riuscita. Riprova.', error: true });
@@ -266,6 +273,43 @@ function Board({ show }) {
     setAttempt(value => value + 1);
   }
 
+  const isUnavailable = seat => mapData.reserved.has(seat) || mapData.locked.has(seat) || mapData.states[seat] === 'blocked';
+  const conflicts = bookingSeats.filter(isUnavailable);
+
+  function chooseSeat(seat) {
+    if (tab !== 'add' && isUnavailable(seat)) {
+      setFeedback(emptyError());
+      setActiveSeat(seat);
+      return;
+    }
+    if (!live) {
+      setFeedback({ text: 'Attendi la riconnessione per selezionare un posto.', error: true });
+      return;
+    }
+    if (tab === 'add' && bookingSeats.includes(seat)) {
+      setBookingSeats(current => current.filter(value => value !== seat));
+      return;
+    }
+    if (isUnavailable(seat)) {
+      setFeedback({ text: 'Posto ' + seatName(seat) + ' non disponibile.', error: true });
+      return;
+    }
+    setFeedback(emptyError());
+    setTab('add');
+    setBookingSeats(current => current.includes(seat) ? current : [...current, seat]);
+  }
+
+  async function saveBooking(payload) {
+    await callOffice('boxOfficeCreateBooking', payload);
+    setBookingOpen(false);
+    setBookingSeats([]);
+    setQuery('');
+    setFilter('all');
+    setLimit(24);
+    setTab('people');
+    setFeedback({ text: 'Spettatore aggiunto · ' + payload.seats.map(seatName).join(', '), error: false });
+  }
+
   const active = bySeat.get(activeSeat);
   return <>
     <section className="bo-workspace" aria-label="Prenotazioni dello spettacolo">
@@ -273,6 +317,8 @@ function Board({ show }) {
         <div className="bo-nav" role="group" aria-label="Vista">
           <button type="button" aria-pressed={tab === 'people'} onClick={() => setTab('people')}><Users size={18} /> Spettatori</button>
           <button type="button" aria-pressed={tab === 'map'} onClick={() => setTab('map')}><MapIcon size={18} /> Piantina</button>
+          <button type="button" className="bo-new-tab" aria-label="Aggiungi spettatore" aria-pressed={tab === 'add'}
+            onClick={() => { setTab('add'); setFeedback(emptyError()); }}><UserPlus size={18} /> Aggiungi</button>
         </div>
         <span className="bo-live" data-live={live} role="status"><i />{live ? 'In diretta' : failure ? 'Da ricollegare' : rows ? 'Connessione interrotta' : 'Sincronizzazione…'}</span>
       </div>
@@ -291,7 +337,11 @@ function Board({ show }) {
                 <input type="search" placeholder="Nome, cognome o posto" value={query}
                   onChange={event => { setQuery(event.target.value); setLimit(24); }} />
               </label>
-              <button type="button" className="bo-filter" aria-pressed={onlyOpen} onClick={() => { setOnlyOpen(value => !value); setLimit(24); }}>Da gestire</button>
+              <select className="bo-filter" aria-label="Filtra gli spettatori" value={filter}
+                onChange={event => { setFilter(event.target.value); setLimit(24); }}>
+                <option value="all">Tutti</option><option value="open">Da gestire</option><option value="unpaid">Da pagare</option>
+                <option value="pickup">Da ritirare</option><option value="collected">Ritirati</option>
+              </select>
             </div>
             {rows ? (visible.length ?
               <ul className="bo-list">{visible.slice(0, limit).map(ticket =>
@@ -302,13 +352,29 @@ function Board({ show }) {
               Mostra altri posti ({visible.length - limit})
             </button>}
           </section> : <section className="bo-map-wrap" aria-label="Piantina della sala">
-            <p className="bo-map-note">Tocca un posto per vedere lo spettatore e registrare il pagamento o il ritiro.</p>
+            {tab === 'add' ? <div className="bo-selection">
+              <div>
+                <p className="bo-map-note">{bookingSeats.length ? 'Posti selezionati' : 'Tocca uno o più posti liberi sulla piantina.'}</p>
+                {bookingSeats.length > 0 && <div className="bo-selected-seats">
+                  {bookingSeats.map(seat => <button key={seat} type="button" data-conflict={isUnavailable(seat)}
+                    aria-label={'Togli il posto ' + seatName(seat)} onClick={() => setBookingSeats(current => current.filter(value => value !== seat))}>
+                    {seatName(seat)} <X size={14} aria-hidden="true" />
+                  </button>)}
+                </div>}
+                {conflicts.length > 0 && <p className="bo-map-note" role="status">Rimuovi i posti che nel frattempo sono stati occupati.</p>}
+              </div>
+              <button type="button" className="bo-primary" disabled={!live || !bookingSeats.length || conflicts.length > 0}
+                onClick={() => setBookingOpen(true)}>Dati spettatore <ArrowRight size={17} /></button>
+            </div> : <p className="bo-map-note">Tocca un posto libero per prenotarlo o un posto occupato per gestirlo.</p>}
             <AuditoriumSeatMap admin map={getSeatMapForShow(show)} reservedSeats={mapData.reserved}
+              selectedSeats={tab === 'add' ? bookingSeats.filter(seat => !isUnavailable(seat)) : []}
               subscriberSeats={mapData.subscribers} lockedSeats={mapData.locked} adminSeatStates={mapData.states}
-              onToggle={setActiveSeat} />
+              onToggle={chooseSeat} />
           </section>}
         </>}
     </section>
+    <BookingDrawer show={show} seats={bookingSeats} conflicts={conflicts} live={live}
+      open={bookingOpen} onClose={() => setBookingOpen(false)} onSave={saveBooking} />
     {activeSeat && <SeatDialog seat={activeSeat} ticket={active} state={mapData.states[activeSeat]}
       locked={mapData.locked.has(activeSeat)} reserved={mapData.reserved.has(activeSeat)} live={live}
       feedback={feedback} busy={pending[activeSeat]} confirm={confirm} close={() => setActiveSeat(null)} />}
@@ -320,10 +386,21 @@ function Board({ show }) {
   </>;
 }
 
+function TicketSwitch({ icon: Icon, label, detail, checked, disabled, busy, onClick }) {
+  return <button type="button" className="bo-ticket-switch" role="switch" aria-label={label}
+    aria-checked={checked} disabled={disabled} onClick={onClick}>
+    <Icon size={16} aria-hidden="true" />
+    <span>{busy ? 'Salvataggio…' : detail}</span>
+    <i aria-hidden="true" />
+  </button>;
+}
+
 function TicketCard({ ticket, live, busy, confirm }) {
   const [status, caption] = stateOf(ticket);
-  const needsPayment = status === 'unpaid';
-  const needsPickup = !ticket.collected;
+  const takesPayment = status === 'unpaid' || status === 'boxoffice';
+  const paid = status === 'boxoffice';
+  const collected = ticket.collected === true;
+  const disabled = !live || Boolean(busy);
   return <article className="bo-ticket">
     <div className="bo-ticket-info">
       <span className="bo-seat">{ticket.seatName}</span>
@@ -331,20 +408,22 @@ function TicketCard({ ticket, live, busy, confirm }) {
         <h3>{ticket.person || 'Spettatore'}</h3>
         <div className="bo-tags">
           <span data-state={status}>{caption}</span>
-          <span data-state={needsPickup ? 'uncollected' : 'collected'}>{needsPickup ? 'Da ritirare' : 'Ritirato'}</span>
-          {needsPayment && ticket.amountCents !== null && <strong>{euro.format(ticket.amountCents / 100)}</strong>}
+          <span data-state={collected ? 'collected' : 'uncollected'}>{collected ? 'Ritirato' : 'Da ritirare'}</span>
+          {takesPayment && Number.isSafeInteger(ticket.amountCents) && <strong>{euro.format(ticket.amountCents / 100)}</strong>}
         </div>
       </div>
     </div>
-    {(needsPayment || needsPickup) && <div className="bo-ticket-actions" aria-label={'Operazioni posto ' + ticket.seatName}>
-      {needsPayment && <button type="button" disabled={!live || !!busy} onClick={() => confirm(ticket, 'pay')}>
-        <CreditCard size={16} />{busy === 'pay' ? 'Salvataggio…' : 'Segna pagato'}</button>}
-      {needsPickup && <button type="button" disabled={!live || !!busy} onClick={() => confirm(ticket, 'collect')}>
-        <Ticket size={16} />{busy === 'collect' ? 'Salvataggio…' : 'Segna ritirato'}</button>}
-      {needsPayment && needsPickup &&
-        <button type="button" className="bo-action-both" disabled={!live || !!busy} onClick={() => confirm(ticket, 'both')}>
+    <div className="bo-ticket-actions" role="group" aria-label={'Operazioni posto ' + ticket.seatName}>
+      {takesPayment && <TicketSwitch icon={CreditCard} label={'Pagamento al botteghino, posto ' + ticket.seatName}
+        detail={paid ? 'Pagato' : 'Da pagare'} checked={paid} disabled={disabled} busy={busy === 'pay' || busy === 'unpay'}
+        onClick={() => confirm(ticket, paid ? 'unpay' : 'pay')} />}
+      <TicketSwitch icon={Ticket} label={'Ritiro biglietto, posto ' + ticket.seatName}
+        detail={collected ? 'Ritirato' : 'Da ritirare'} checked={collected} disabled={disabled}
+        busy={busy === 'collect' || busy === 'uncollect'} onClick={() => confirm(ticket, collected ? 'uncollect' : 'collect')} />
+      {status === 'unpaid' && !collected &&
+        <button type="button" className="bo-action-both" disabled={disabled} onClick={() => confirm(ticket, 'both')}>
           <Check size={16} />{busy === 'both' ? 'Salvataggio…' : 'Paga e ritira'}</button>}
-    </div>}
+    </div>
   </article>;
 }
 

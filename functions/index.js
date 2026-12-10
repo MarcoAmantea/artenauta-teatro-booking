@@ -5,7 +5,7 @@ const {setGlobalOptions}=require('firebase-functions/v2');
 const {initializeApp,deleteApp}=require('firebase-admin/app');
 const {getFirestore,Timestamp,FieldValue,FieldPath}=require('firebase-admin/firestore');
 const {getAuth}=require('firebase-admin/auth');
-const {officeShow,officeMember,spectatorRecord}=require('./box-office.cjs');
+const {officeShow,officeMember,spectatorRecord,officeBooking}=require('./box-office.cjs');
 const Stripe=require('stripe');
 const crypto=require('node:crypto');
 const {HOLD_MS,deadline,makeLifecycle}=require('./checkout-lifecycle.cjs');
@@ -243,8 +243,8 @@ exports.adminSetBoxOfficeAccess=callable(async({email,allowed})=>{
   return {allowed};
 },true);
 
-function boxOffice(handler) {
-  return onCall(async request=>{
+function boxOffice(handler,options={}) {
+  return onCall(options,async request=>{
     if(!request.auth)throw new HttpsError('unauthenticated','Accedi al botteghino.');
     try {
       return await handler(request.data || {},request.auth);
@@ -277,8 +277,43 @@ exports.boxOfficeOpenShow=boxOffice(({showId},auth)=>db.runTransaction(async tx=
   return {ready:true};
 }));
 
+
+exports.boxOfficeCreateBooking=boxOffice(async({showId,requestId,seatMapKey,...input},auth)=>{
+  const id='diana_new_'+crypto.createHash('sha256').update(auth.uid+':'+M.id(requestId)).digest('hex');
+  const bookingRef=ref('prenotazioni',id);
+  const result=await db.runTransaction(async tx=>{
+    await requireBoxOffice(tx,auth);
+    const details=officeBooking(input);
+    const fingerprint=crypto.createHash('sha256').update(JSON.stringify([showId,seatMapKey,details])).digest('hex');
+    const room=await store.prepare(tx,showId,[bookingRef]);
+    const ctx=room.context;
+    const existing=ctx.docs[0];
+    if(existing){
+      if(existing.boxOfficeRequest!==fingerprint)M.fail('La richiesta è già stata usata per un’altra prenotazione.');
+      return {id,email:!!details.email};
+    }
+    const {seats,choices,expectedTotalCents,expectedReducedTopUpCents,firstName,lastName,phone,email,paid,collected}=details;
+    M.assertCurrentLayout(ctx.show,seatMapKey);
+    const pricing=priceSeats(ctx.show,seats,choices,'cash',{expectedTopUp:expectedReducedTopUpCents});
+    if(pricing.amountTotal!==expectedTotalCents)M.fail('Il prezzo è cambiato. Controlla il totale e riprova.');
+    putBooking(ctx,bookingRef,{
+      ...pricing,showId,seats,seatMapKey:M.layoutId(ctx.show),firstName,lastName,phone,email,
+      nome:firstName,cognome:lastName,telefono:phone,showTitle:ctx.show.titolo,showDateTime:ctx.show.data,
+      spettacolo:ctx.show.titolo,source:'boxoffice_manual',prenotatoDa:'Botteghino Diana',
+      registeredByUid:auth.uid,boxOfficeRequest:fingerprint,createdAt:FieldValue.serverTimestamp(),
+      status:paid?'manual_paid':'manual_unpaid',pagato:paid,paymentMethod:'cash',metodoPagamento:'Cassa',
+      ticketCollectedSeats:collected?Object.fromEntries(seats.map(seat=>[seat,true])):{},
+    });
+    if(email)ctx.set(ref('emailJobs',id),{customerSent:false,notifyAdmin:false,pending:true,attempts:0});
+    room.commit();
+    return {id,email:!!email};
+  });
+  if(result.email)await deliverEmail(db,id).catch(()=>console.warn('Conferma del botteghino in coda.'));
+  return {id};
+},emailOptions);
+
 exports.boxOfficeConfirm=boxOffice(({showId,id,seat,action},auth)=>{
-  if(typeof seat!=='string' || !['pay','collect','both'].includes(action))M.fail('Azione non valida.');
+  if(typeof seat!=='string' || !['pay','unpay','collect','uncollect','both'].includes(action))M.fail('Azione non valida.');
   const original=ref('prenotazioni',id);
   const splitId=crypto.createHash('sha256').update(id+':'+seat).digest('hex');
   const splitRef=ref('prenotazioni','diana_'+splitId);
@@ -295,12 +330,15 @@ exports.boxOfficeConfirm=boxOffice(({showId,id,seat,action},auth)=>{
     if(!currentRef || row?.showId!==showId || !M.normalizeBooking(row).seats.includes(seat))
       M.fail('La prenotazione è cambiata. Seleziona di nuovo il posto.');
     const booking=M.normalizeBooking(row);
-    const collect=action!=='pay';
     const alreadyCollected=booking.ticketCollectedSeats?.[seat]===true;
-    if(action!=='collect' && !booking.accredito && !booking.subscriberId && booking.status==='manual_unpaid') {
-      changeSeatPayment(ctx,currentRef,booking,seat,'manual_paid',false,splitRef,collect || alreadyCollected);
-    } else if(collect && !alreadyCollected) {
-      ctx.set(currentRef,{...booking,ticketCollectedSeats:{...booking.ticketCollectedSeats,[seat]:true}});
+    const collected=action==='both'||action==='collect'?true:action==='uncollect'?false:alreadyCollected;
+    const cash=!booking.accredito&&!booking.subscriberId&&booking.status!=='paid';
+    const paymentStatus=action==='unpay'?'manual_unpaid':['pay','both'].includes(action)?'manual_paid':null;
+    if(action==='unpay'&&!cash)M.fail('Puoi annullare solo un pagamento registrato al botteghino.');
+    if(cash&&paymentStatus&&booking.status!==paymentStatus) {
+      changeSeatPayment(ctx,currentRef,booking,seat,paymentStatus,false,splitRef,collected);
+    } else if(collected!==alreadyCollected) {
+      ctx.set(currentRef,{...booking,ticketCollectedSeats:{...booking.ticketCollectedSeats,[seat]:collected}});
     }
     room.commit();
     return {ok:true};

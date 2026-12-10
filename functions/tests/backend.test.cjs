@@ -382,6 +382,80 @@ scenario('box office: staff registrations are atomic per seat and preserve the o
   await assert.rejects(action(first),{code:'permission-denied'});
 });
 
+
+scenario('box office: staff can add a cash reservation atomically even when online sales are closed',async()=>{
+  const showId=await show(),staff=crypto.randomUUID();
+  const auth={uid:staff,token:{}};
+  const member=db.collection('boxOfficeStaff').doc(staff);
+  await db.collection('spettacoli').doc(showId).update({
+    prenotazioniChiuse:true,onlineBookingLimit:0,riduzioniAttive:true,prezzoRidotto:900,integrazioneRidotti:true,
+  });
+  const data={showId,requestId:crypto.randomUUID(),seatMapKey:officialLayoutId,seats:['A1','A2'],firstName:'Nina',lastName:'Prova',
+    email:'nina@example.invalid',phone:'+39 3330000000',paid:true,collected:true,ticketChoices:{A2:'under25'},
+    expectedTotalCents:2100,expectedReducedTopUpCents:300};
+  const create=(payload=data)=>backend.boxOfficeCreateBooking.run({data:payload,auth});
+  await assert.rejects(create(),{code:'permission-denied'});
+  await member.set({active:true});
+  await assert.rejects(create({...data,expectedTotalCents:2200}),/prezzo è cambiato/);
+  const {id}=await create();
+  assert.equal((await create()).id,id);
+  await assert.rejects(create({...data,lastName:'Altro'}),/richiesta è già/);
+  await assert.rejects(create({...data,requestId:crypto.randomUUID()}),/non più disponibile/);
+  const booking=(await db.collection('prenotazioni').doc(id).get()).data();
+  assert.equal(booking.prenotatoDa,'Botteghino Diana');
+  assert.equal(booking.status,'manual_paid');
+  assert.equal(booking.onlineFeePerSeatCents,0);
+  assert.equal(booking.seatPrices.A2.topUpCents,300);
+  assert.deepEqual(booking.ticketCollectedSeats,{A1:true,A2:true});
+  const board=db.collection('boxOfficeShows').doc(showId).collection('spectators');
+  const mirror=(await board.doc(id).get()).data();
+  assert.equal(mirror.lastName,'Prova');
+  assert.equal(mirror.tickets.A2.amountCents,900);
+  assert.equal(mirror.tickets.A2.collected,true);
+  assert.equal(mirror.email,undefined);
+  assert.equal(mirror.phone,undefined);
+  const publicState=(await db.collection('showAvailability').doc(showId).get()).data();
+  assert.deepEqual(publicState.reservedSeats,['A1','A2']);
+  assert.equal(publicState.onlinePaidBookingsCount,0);
+  const email=(await db.collection('emailJobs').doc(id).get()).data();
+  assert.equal(email.notifyAdmin,false);
+  assert.equal(email.pending,true);
+  const sameSeat=await Promise.allSettled([1,2].map(()=>create({...data,requestId:crypto.randomUUID(),seats:['A3'],
+    email:'',ticketChoices:{},expectedTotalCents:1200,expectedReducedTopUpCents:0})));
+  assert.equal(sameSeat.filter(result=>result.status==='fulfilled').length,1);
+  assert.match(sameSeat.find(result=>result.status==='rejected').reason.message,/non più disponibile/);
+  await member.delete();
+  await assert.rejects(create(),{code:'permission-denied'});
+});
+
+scenario('box office: staff can reverse cash and pickup independently per seat',async()=>{
+  const showId=await show(),staff=crypto.randomUUID(),id=crypto.randomUUID();
+  const auth={uid:staff,token:{}};
+  const member=db.collection('boxOfficeStaff').doc(staff);
+  await member.set({active:true});
+  await call('adminAddBooking',{id,data:{showId,seats:['A1','A2'],status:'manual_paid',ticketCollectedSeats:{A1:true,A2:true}}});
+  const update=(action)=>backend.boxOfficeConfirm.run({data:{showId,id,seat:'A1',action},auth});
+  await update('unpay');
+  await update('unpay');
+  const spectators=db.collection('boxOfficeShows').doc(showId).collection('spectators');
+  async function seat(id){
+    const rows=(await spectators.get()).docs.map(doc=>doc.data());
+    assert.equal(rows.filter(row=>row.tickets[id]).length,1);
+    return rows.find(row=>row.tickets[id]);
+  }
+  assert.equal((await seat('A1')).status,'manual_unpaid');
+  assert.equal((await seat('A1')).tickets.A1.collected,true);
+  assert.equal((await seat('A2')).status,'manual_paid');
+  await update('uncollect');
+  assert.equal((await seat('A1')).tickets.A1.collected,false);
+  await update('both');
+  assert.equal((await seat('A1')).status,'manual_paid');
+  assert.equal((await seat('A1')).tickets.A1.collected,true);
+  await call('adminAddBooking',{id:'online_'+id,data:{showId,seats:['A3'],status:'paid'}});
+  await assert.rejects(backend.boxOfficeConfirm.run({data:{showId,id:'online_'+id,seat:'A3',action:'unpay'},auth}),/solo un pagamento/);
+  assert.equal((await seat('A3')).status,'paid');
+});
+
 scenario('box office: a payment confirmation cannot change an online transaction into cash',async()=>{
   const showId=await show(),id=crypto.randomUUID();
   await call('adminAddBooking',{id,data:{showId,seats:['C1'],status:'paid'}});
