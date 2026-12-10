@@ -542,3 +542,48 @@ html:has(.sa-booking-dialog[open]) { overflow:hidden; }
   .sa-admin .sa-show-row-actions button { flex: 1 1 120px; }
   .sa-admin .sa-event-editor.sa-show-editor { scroll-margin-top: 76px; }
 }
+
+.sa-admin .sa-ticket-counts {
+  padding: clamp(12px, 2vw, 18px);
+}
+.sa-admin .sa-ticket-counts h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+.sa-admin .sa-ticket-counts dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.sa-admin .sa-ticket-counts dl > div {
+  padding: 8px 10px;
+  border: 1px solid #373737;
+  border-radius: 8px;
+  background: #1c1c1c;
+  min-width: 0;
+}
+.sa-admin .sa-ticket-counts dt {
+  color: #ddd;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.sa-admin .sa-ticket-counts dd {
+  margin: 3px 0 0;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+.sa-admin .sa-ticket-counts [data-kind=online] dd { color: #a1e7f2; }
+.sa-admin .sa-ticket-counts [data-kind=cash] dd { color: #a2edbf; }
+.sa-admin .sa-ticket-counts [data-kind=unpaid] dd { color: #ffb0b4; }
+.sa-admin .sa-ticket-counts p {
+  margin: 8px 0 0;
+  color: #bdbdbd;
+  font-size: 12px;
+}
+@media (max-width: 520px) {
+  .sa-admin .sa-ticket-counts dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

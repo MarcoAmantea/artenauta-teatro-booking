@@ -22,6 +22,30 @@ export function RevenueBreakdown({ summary }) {
   );
 }
 
+export function TicketBreakdown({ summary }) {
+  const totals = [
+    ["website", "Prenotati dal sito", summary.onlineBookedSeats],
+    ["online", "Pagati online", summary.onlineSeats],
+    ["cash", "Pagati in cassa", summary.manualSeats],
+    ["unpaid", "Da pagare", summary.unpaidSeats],
+  ];
+
+  return (
+    <section className="sa-panel sa-ticket-counts" aria-label="Biglietti dello spettacolo">
+      <h2>Biglietti dello spettacolo</h2>
+      <dl>
+        {totals.map(([key, label, count]) => (
+          <div key={key} data-kind={key}>
+            <dt>{label}</dt>
+            <dd>{count}</dd>
+          </div>
+        ))}
+      </dl>
+      <p>Il totale dal sito include anche le prenotazioni con pagamento in cassa.</p>
+    </section>
+  );
+}
+
 function Stat({ label, value, detail, icon: Icon, tone, children }) {
   const reduced = useReducedMotion();
   return <motion.article className={`sa-stat ${tone || ""}`} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}><div className="sa-stat-label">{label}<Icon size={18} /></div><motion.strong key={value} initial={reduced ? false : { opacity: 0.3, y: 4 }} animate={{ opacity: 1, y: 0 }}>{value}</motion.strong>{detail && <small>{detail}</small>}{children}</motion.article>;
@@ -53,6 +77,7 @@ export function DashboardOverview({ show, shows, bookings, map, occupied, adminS
       <button disabled={!show} onClick={()=>onNavigate('bookings')}><Search size={22}/><span><strong>Cerca una prenotazione</strong><small>Controlla i posti e il pagamento</small></span><ChevronRight size={20}/></button>
     </div>
     <div className="sa-stats"><Stat label="Posti prenotati" value={show ? count : "\u2014"} detail={show ? `su ${capacity} posti in sala` : "Seleziona uno spettacolo"} icon={Ticket} /><Stat label="Riempimento sala" value={show ? `${rate}%` : "\u2014"} detail={show ? `${Math.max(0, capacity - count)} posti ancora disponibili` : "In attesa di selezione"} icon={Users} tone="mint" /><Stat label="Incasso registrato" value={show ? money(paymentSummary.totalEuro) : "—"} icon={CreditCard} tone="violet">{show && <RevenueBreakdown summary={paymentSummary} />}</Stat><Stat label="Spettacoli in arrivo" value={shows.length} detail="Nel calendario del teatro" icon={CalendarDays} tone="amber" /></div>
+    {show && <TicketBreakdown summary={paymentSummary} />}
     <details className="sa-dashboard-details"><summary>Statistiche, piantina e attività recenti</summary><div className="sa-overview-grid"><section className="sa-panel sa-chart-panel"><div className="sa-panel-heading"><div><div className="sa-eyebrow">PRENOTAZIONI</div><h2>Andamento prenotazioni</h2></div><select aria-label="Periodo del grafico" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Ultimi 7 giorni</option><option value={30}>Ultimi 30 giorni</option></select></div><div className="sa-chart-total"><strong>{series.reduce((s, p) => s + p.value, 0)}</strong><span>posti prenotati nel periodo</span></div><svg className="sa-chart" viewBox="0 0 600 172" role="img" aria-label={`Posti prenotati giornalieri: ${series.map((p) => `${p.label}: ${p.value}`).join(", ")}`}><defs><linearGradient id="sa-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ffcc00" stopOpacity=".3" /><stop offset="100%" stopColor="#ffcc00" stopOpacity="0" /></linearGradient></defs>{[28, 65, 102, 140].map((y) => <line key={y} x1="20" y1={y} x2="580" y2={y} stroke="#ffffff0c" strokeDasharray="4 6" />)}<polygon points={`20,140 ${coords} 580,140`} fill="url(#sa-chart-fill)" /><motion.polyline initial={false} animate={{ points: coords }} transition={{ duration: reduced ? 0 : 0.5 }} fill="none" stroke="#ffcc00" strokeWidth="3" strokeLinejoin="round" />{series.map((p, i) => <g key={p.label}><circle cx={20 + i * 560 / (days - 1)} cy={140 - p.value / max * 112} r="3" fill="#ffe680"><title>{`${p.label}: ${p.value} posti`}</title></circle>{(days === 7 || i % 5 === 0) && <text x={20 + i * 560 / (days - 1)} y="165" textAnchor="middle" fill="#9695aa" fontSize="10">{p.label}</text>}</g>)}</svg><div className="sa-chart-caption"><span><i /> Posti per data di prenotazione</span><span>Aggiornamento automatico</span></div></section>
     <section className="sa-panel sa-occupancy"><div className="sa-eyebrow">DISPONIBILITÀ</div><h2>Posti disponibili</h2><div className="sa-ring" style={{ "--progress": `${show ? rate : 0}%` }}><div><strong>{show ? `${rate}%` : "\u2014"}</strong><span>occupazione</span></div></div><div className="sa-occupancy-bottom"><span><i />Disponibili <b>{show ? Math.max(0, capacity - count) : "\u2014"}</b></span><span><i />Prenotati <b>{show ? count : "\u2014"}</b></span></div></section>
     <section className="sa-panel sa-room-panel"><div className="sa-panel-heading"><div><div className="sa-eyebrow">SALA E POSTI</div><h2>{show?.titolo || "La tua prossima serata"}</h2></div><button className="sa-text-button" onClick={() => onNavigate("map")} disabled={!show}>Gestisci sala <ArrowUpRight size={16} /></button></div>{show ? <><AdminSeatMap map={map} adminOccupiedSeats={occupied} adminSeatStates={adminSeatStates} lockedSeats={/* @__PURE__ */ new Set([...lockedSeats, ...held])} vipSeats={/* @__PURE__ */ new Set([...(show.vipSeats || []).map(String), ...vip])} onToggle={(id) => {

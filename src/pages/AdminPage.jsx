@@ -41,7 +41,7 @@ import autoTable from "jspdf-autotable";
 import AdminLoginGate from "../components/AdminLoginGate";
 import { useAdminAuth } from "../context/AdminAuthContext";
 import SeatMap, { auditoriumBookingSeatStatus } from "../components/AdminSeatMap";
-import { AdminShell, DashboardOverview, RevenueBreakdown } from "../components/AdminDashboard";
+import { AdminShell, DashboardOverview, RevenueBreakdown, TicketBreakdown } from "../components/AdminDashboard";
 import "../admin-premium.css";
 import "../admin-cinema.css";
 import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, getSeatPlan, isAccessibleSeat } from "../lib/seatMaps";
@@ -867,6 +867,7 @@ const paymentSummary = useMemo(() => {
     paidEuro: 0,
     paidSeats: 0,
     onlineEuro: 0,
+    onlineBookedSeats: 0,
     onlineSeats: 0,
     onlineEntries: 0,
     manualEuro: 0,
@@ -879,7 +880,7 @@ const paymentSummary = useMemo(() => {
   };
 
   showBookings.forEach((item) => {
-    const seatCount = Array.isArray(item.seats) && item.seats.length ? item.seats.length : 1;
+    const seatCount = item.seats.length;
     const amount = Number(item.displayAmountEuro || 0);
 
     summary.totalSeats += seatCount;
@@ -888,6 +889,11 @@ const paymentSummary = useMemo(() => {
       summary.accreditiSeats += seatCount;
       return;
     }
+
+    // A seat split to change its payment keeps the public cash booking's limit flag.
+    const bookedOnWebsite = item.source === "public_cash" || item.source === "stripe" || Boolean(item.stripeSessionId) ||
+      (item.source === "admin_split_payment_status" && typeof item.beyondOnlineLimit === "boolean");
+    if (bookedOnWebsite) summary.onlineBookedSeats += seatCount;
 
     if (item.displayStatus === "paid") {
       summary.onlineEntries += 1;
@@ -1660,6 +1666,7 @@ const paymentsCollectionLabel = useMemo(() => {
                 </div>
               </div>
 
+              {dataLoaded.bookings && <TicketBreakdown summary={paymentSummary} />}
               <RevenueBreakdown summary={paymentSummary} />
 
               <div className="grid gap-2">
