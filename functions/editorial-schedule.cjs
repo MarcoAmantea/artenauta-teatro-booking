@@ -1,8 +1,8 @@
 'use strict';
 
 const limit=420000;
-const scheduleKinds=new Set(['news','press','video','presskit','section','guide']);
-const videoPath=entry=>entry.kind==='video'&&/^video:[a-f0-9-]{36}\/video\.(mp4|webm)$/.test(entry.video?.file||'')?entry.video.file:'';
+const scheduleKinds=new Set(['news','press','video','presskit','section','guide','production']);
+const videoPath=entry=>['video','production'].includes(entry.kind)&&/^video:[a-f0-9-]{36}\/video\.(mp4|webm)$/.test(entry.video?.file||'')?entry.video.file:'';
 const ids=(items,prefix,refs)=>[...new Set(items.flatMap(refs).filter(ref=>typeof ref==='string'&&ref.startsWith(prefix)).map(ref=>ref.slice(prefix.length)))];
 const read=snapshot=>{
   if(!snapshot.exists)return null;
@@ -50,7 +50,7 @@ async function publishScheduled(db,serverTimestamp,now=Date.now()){
     const pageCovers=Object.values(next.pageCovers||{});
     tx.set(publicRef,{
       revision,updatedAt,payload:JSON.stringify(next),
-      mediaIds:ids([...next.items,...pageCovers],'cms:',entry=>[entry?.image,...(entry?.photos||[]).map(photo=>photo.image)]),
+      mediaIds:ids([...next.items,...pageCovers],'cms:',entry=>[entry?.image,entry?.mobileImage,...(entry?.photos||[]).map(photo=>photo.image)]),
       documentIds:ids(next.items,'doc:',entry=>[entry.document]),
       videoPaths:ids(next.items,'video:',entry=>[videoPath(entry)])
     });
