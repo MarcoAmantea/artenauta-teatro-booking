@@ -19,10 +19,11 @@ function emailParams(b,bookingId,kind,to,show,managementUrl='') {
     ? groups.map(group=>group.label+' · '+euro.format(group.amountCents/100)+' · '+describeSeats(group.seats)).join('\n')
     : '';
   const reducedPrices=!b.accredito ? Object.values(b.seatPrices || {}).filter(price=>isReduced(price.category)) : [];
-  const topUp=reducedPrices.find(price=>price.topUpCents>0)?.topUpCents;
-  const documentNotice=reducedPrices.length
-    ? [reductionDocumentNotice,topUp ? 'Se il requisito di età non è rispettato, il botteghino può chiedere ' + euro.format(topUp/100) + ' di differenza per quel posto.' : ''].filter(Boolean).join(' ')
-    : '';
+  const reducedConditions=[...new Set(reducedPrices.map(price=>[
+    price.requirement ? price.label + ' · ' + price.requirement : reductionDocumentNotice,
+    price.topUpCents > 0 ? 'Se manca il requisito, il botteghino può chiedere ' + euro.format(price.topUpCents/100) + ' di differenza per quel posto.' : '',
+  ].filter(Boolean).join(' ')))];
+  const documentNotice=reducedConditions.join('\n');
   const params = {
     venue,address,box_office_email:boxOfficeEmail,box_office_phone:'+39 328 789 2486',
     logo_url:publicOrigin()?publicUrl('/logo-compagnia.png'):functionsUrl('bookingEmailLogo'),

@@ -250,6 +250,25 @@ scenario('subscribers: reserve preferred seats, move replicas atomically, and re
   assert.equal((await db.collection('subscribers').doc(id).get()).exists,false);
 });
 
+scenario('custom rates are configurable, priced per seat and retained after editing the show',async()=>{
+  const showId=await show(),student='reduced-'+crypto.randomUUID();
+  const customer={firstName:'Test',lastName:'Local',email:'test@example.com',phone:'39000000000'};
+  const junior={id:'under25',label:'Under 18',priceCents:1000,requirement:'Documento per chi ha meno di 18 anni'};
+  const other={id:student,label:'Allievi',priceCents:800,requirement:'Tessera del corso'};
+  await call('adminSaveShow',{id:showId,data:{prezzoBase:1500,riduzioniAttive:true,integrazioneRidotti:true,tariffeRidotte:[junior,other]}});
+  const data={showId,seats:['A1','A2'],ticketChoices:{A1:'under25',A2:student},customer,requestId:crypto.randomUUID(),expectedReducedTopUpCents:700};
+  await assert.rejects(call('createCashReservation',{...data,expectedTotalCents:1801},false),/tariffe sono cambiate/);
+  const {bookingId}=await call('createCashReservation',{...data,expectedTotalCents:1800},false);
+  await call('adminSaveShow',{id:showId,data:{tariffeRidotte:[junior]}});
+  const receipt=await call('getCashReservationStatus',{bookingId},false);
+  assert.deepEqual(receipt.ticketGroups.map(group=>group.label),['Under 18','Allievi']);
+  await call('adminSetReductionVerified',{id:bookingId,seat:'A2',verified:true});
+  const booking=(await db.collection('prenotazioni').doc(bookingId).get()).data();
+  assert.equal(booking.seatPrices.A2.reductionVerified,true);
+  const {emailParams}=require('../email-payload.cjs');
+  assert.match(emailParams(booking,bookingId,'customer',customer.email).reduction_document_notice,/Tessera del corso/);
+});
+
 scenario('mixed tariffs are validated and saved per seat, including cash receipts and payment changes',async()=>{
   const showId=await show(),customer={firstName:'Test',lastName:'Local',email:'test@example.com',phone:'39000000000'};
   const data={showId,seats:['A1','A2','A3'],ticketChoices:{A2:'under25',A3:'over65'},customer,requestId:crypto.randomUUID()};

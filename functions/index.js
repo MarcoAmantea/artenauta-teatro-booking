@@ -59,7 +59,7 @@ async function withBooking(id,operation,{allowSubscriber=false}={}) {
 exports.adminSaveShow=callable(async({id,data})=>{
   if(!data || typeof data!=='object' || Array.isArray(data))M.fail('Spettacolo non valido');
   // Only known presentation/configuration fields are public.
-  const fields=['titolo','data','eventoSpeciale','prezzoBase','riduzioniAttive','prezzoRidotto','integrazioneRidotti','modalitaCassa','prenotazioniChiuse','prenotazioniChiuseAt','onlineBookingLimit','attivo','seatMapKey','slug','regista','attori','descrizione','locandina','locandinaUrl','imageUrl','luogo','vipSeats','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono','prezzo','price','ticketPrice'];
+  const fields=['titolo','data','eventoSpeciale','prezzoBase','riduzioniAttive','prezzoRidotto','tariffeRidotte','integrazioneRidotti','modalitaCassa','prenotazioniChiuse','prenotazioniChiuseAt','onlineBookingLimit','attivo','seatMapKey','slug','regista','attori','descrizione','locandina','locandinaUrl','imageUrl','luogo','vipSeats','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono','prezzo','price','ticketPrice'];
   const patch=Object.fromEntries(Object.entries(data).filter(([key])=>fields.includes(key)));
   for(const [key,max] of [['descrizione',12000],['regista',500],['attori',3000]]) {
     if(patch[key]!==undefined){if(typeof patch[key]!=='string' || patch[key].length>max)M.fail('Dettagli spettacolo non validi');patch[key]=patch[key].trim();}
@@ -351,7 +351,7 @@ function sessionParams(lock) {
     : [{amountCents:lock.amountTotal/lock.seats.length,seats:lock.seats}];
   const lineItems=groups.map(({label,amountCents,seats})=>({
     price_data:{currency:'eur',unit_amount:amountCents,product_data:{
-      name:label ? lock.showTitle.slice(0,225) + ' · ' + label : lock.showTitle,
+      name:label ? lock.showTitle.slice(0,180) + ' · ' + label : lock.showTitle,
       description:'Posti: ' + (label && seats.length>50 ? seats.slice(0,50).join(', ') + '…' : seats.join(', ')),
     }},
     quantity:seats.length,
@@ -384,7 +384,7 @@ exports.createCheckoutSession=callable(async input=>{
       if(old.status!=='pending' || Date.now()>=deadline(old))M.fail('Tentativo terminato. Ricarica la pagina.');
       if(input.expectedTotalCents!==undefined && input.expectedTotalCents!==old.amountTotal)
         M.fail('Per questi posti è già in corso un pagamento con un importo diverso. Riprova dopo lo sblocco.');
-      const topUp=Object.values(old.seatPrices || {}).find(price=>price.topUpCents)?.topUpCents ?? 0;
+      const topUp=Math.max(0,...Object.values(old.seatPrices || {}).map(price=>price.topUpCents || 0));
       if(input.expectedReducedTopUpCents!==undefined && input.expectedReducedTopUpCents!==topUp)
         M.fail('È già in corso un pagamento con condizioni diverse. Riprova dopo lo sblocco.');
       return {...old,id:requestId};

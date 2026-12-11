@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import SeatTariffPicker from '../components/SeatTariffPicker';
-import { hasReductions, reductionTopUp, selectedTariffs } from '../lib/tariffs';
+import { bookingBaseTotal, hasReductions, reductionTopUp, selectedTariffs } from '../lib/tariffs';
 import { getSeatMapKey, isAccessibleSeat } from '../lib/seatMaps';
 
 const emptyBooking = { firstName: '', lastName: '', phone: '', email: '', paid: false, collected: false };
@@ -31,7 +31,7 @@ export default function BookingDrawer({ show, seats, conflicts, live, open, onCl
 
   const ticketChoices = selectedTariffs(show, seats, choices);
   const topUp = reductionTopUp(show, ticketChoices);
-  const total = seats.reduce((sum, seat) => sum + (ticketChoices[seat] ? show.prezzoRidotto : show.prezzoBase || 0), 0);
+  const total = bookingBaseTotal(show,seats,ticketChoices);
   const disabled = busy || !live || conflicts.length > 0 || !seats.length || !Number.isSafeInteger(total) || total <= 0;
 
   async function submit(event) {
@@ -102,7 +102,6 @@ export default function BookingDrawer({ show, seats, conflicts, live, open, onCl
         </div>
         {hasReductions(show) && seats.length > 0 && <SeatTariffPicker show={show} seats={seats}
           choices={choices} onChange={(seat, category) => setChoices(current => ({...current, [seat]: category}))} />}
-        {topUp > 0 && <p className="bo-field-note">Per una riduzione senza requisito è prevista una differenza di {euro.format(topUp / 100)} a posto.</p>}
         <div className="bo-booking-states">
           <label><input type="checkbox" name="paid" checked={values.paid} onChange={field} /><span><b>Pagato al botteghino</b><small>{values.paid ? 'Pagamento ricevuto' : 'Da pagare'}</small></span></label>
           <label><input type="checkbox" name="collected" checked={values.collected} onChange={field} /><span><b>Biglietto ritirato</b><small>{values.collected ? 'Consegnato' : 'Da consegnare'}</small></span></label>

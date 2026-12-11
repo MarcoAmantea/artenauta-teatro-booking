@@ -7,6 +7,10 @@ import {posterFileAccept,posterFileHint,preparePoster} from '../lib/poster.mjs';
 import {officialSeatMapKey} from '../lib/seatMaps';
 import AdminSaveModal from './AdminSaveModal';
 import pricingPolicy from '../../functions/booking-policy.json';
+const defaultRates = (priceCents = pricingPolicy.defaultReducedPriceCents) =>
+  ['under25','over65'].map(id=>({
+    id, label:pricingPolicy.ticketLabels[id], priceCents, requirement:pricingPolicy.reductionDocumentNotice,
+  }));
 const priceInput=cents=>(cents/100).toFixed(2).replace('.',',');
 const date=v=>v?.toDate?.()||new Date(v?.seconds?v.seconds*1000:v);
 const inputDate=v=>{const d=date(v);return Number.isNaN(+d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;};
@@ -25,16 +29,30 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
   const integrazioneRidotti=riduzioniAttive && show.integrazioneRidotti===true;
   const modalitaCassa=show.modalitaCassa==='solo-online'?'solo-online':'libera';
   const prezzoRidotto=riduzioniAttive ? show.prezzoRidotto??pricingPolicy.defaultReducedPriceCents : null;
-  setDraft({key:crypto.randomUUID(),id:copy?null:show.id,source:show,replicaScope:'single',replicas:copy?[]:futureReplicas(shows,show),initial:{titolo:show.titolo||'',prezzoBase,riduzioniAttive,prezzoRidotto,integrazioneRidotti,modalitaCassa,descrizione:show.descrizione||'',regista:show.regista||'',attori:Array.isArray(show.attori)?show.attori.join(', '):show.attori||'',locandinaUrl:show.locandinaUrl||'',attivo:show.attivo!==false,onlineBookingLimit:show.onlineBookingLimit??null,prenotazioniChiuse:!!show.prenotazioniChiuse,eventoSpeciale:!!show.eventoSpeciale},special:!!show.eventoSpeciale,copy,title:show.titolo||'',date:show.data?inputDate(show.data):'',price:priceInput(prezzoBase),reductions:riduzioniAttive,reductionTopUp:integrazioneRidotti,cashMode:modalitaCassa,reducedPrice:priceInput(prezzoRidotto??pricingPolicy.defaultReducedPriceCents),description:show.descrizione||'',director:show.regista||'',actors:Array.isArray(show.attori)?show.attori.join(', '):show.attori||'',poster:show.locandinaUrl||'',active:show.attivo!==false,limit:show.onlineBookingLimit==null?'':String(show.onlineBookingLimit),closed:copy?false:!!show.prenotazioniChiuse});}
- async function save(e){e.preventDefault();if(busy||uploading)return;setError('');let cents,reduced=null;
+  const tariffeRidotte=riduzioniAttive ? show.tariffeRidotte ?? defaultRates(prezzoRidotto) : null;
+  const rates=(tariffeRidotte ?? defaultRates()).map(rate=>({...rate,price:priceInput(rate.priceCents)}));
+  setDraft({key:crypto.randomUUID(),id:copy?null:show.id,source:show,replicaScope:'single',replicas:copy?[]:futureReplicas(shows,show),initial:{titolo:show.titolo||'',prezzoBase,riduzioniAttive,prezzoRidotto,tariffeRidotte,integrazioneRidotti,modalitaCassa,descrizione:show.descrizione||'',regista:show.regista||'',attori:Array.isArray(show.attori)?show.attori.join(', '):show.attori||'',locandinaUrl:show.locandinaUrl||'',attivo:show.attivo!==false,onlineBookingLimit:show.onlineBookingLimit??null,prenotazioniChiuse:!!show.prenotazioniChiuse,eventoSpeciale:!!show.eventoSpeciale},special:!!show.eventoSpeciale,copy,title:show.titolo||'',date:show.data?inputDate(show.data):'',price:priceInput(prezzoBase),reductions:riduzioniAttive,reductionTopUp:integrazioneRidotti,cashMode:modalitaCassa,rates,description:show.descrizione||'',director:show.regista||'',actors:Array.isArray(show.attori)?show.attori.join(', '):show.attori||'',poster:show.locandinaUrl||'',active:show.attivo!==false,limit:show.onlineBookingLimit==null?'':String(show.onlineBookingLimit),closed:copy?false:!!show.prenotazioniChiuse});}
+ function updateRate(id, field, value) {
+  setDraft(current=>({...current,rates:current.rates.map(rate=>rate.id===id?{...rate,[field]:value}:rate)}));
+ }
+ async function save(e){e.preventDefault();if(busy||uploading)return;setError('');let cents,reduced=null,tariffeRidotte=null;
   try{
    cents=priceToCents(draft.price);
    if(draft.reductions){
-    reduced=priceToCents(draft.reducedPrice);
-    if(reduced>=cents) throw new Error('Il prezzo ridotto deve essere inferiore al prezzo intero.');
+    tariffeRidotte=draft.rates.map(({id,label,requirement,price})=>({
+     id,label:label.trim(),requirement:requirement.trim(),priceCents:priceToCents(price),
+    }));
+    if(!tariffeRidotte.length) throw new Error('Aggiungi almeno una riduzione o disattiva le riduzioni.');
+    if(tariffeRidotte.some(rate=>rate.priceCents>=cents))
+      throw new Error('Ogni riduzione deve costare meno dell’intero.');
+    const labels=tariffeRidotte.map(rate=>rate.label.toLowerCase());
+    if(tariffeRidotte.some(rate=>!rate.label || !rate.requirement) ||
+      labels.includes('intero') || new Set(labels).size!==labels.length)
+      throw new Error('Indica un nome distinto e un requisito per ogni riduzione.');
+    reduced=Math.min(...tariffeRidotte.map(rate=>rate.priceCents));
    }
   }catch(e){setError(e.message);return;}
-  const title=draft.title.trim();const limit=draft.limit===''?null:Number(draft.limit);if(limit!==null&&(!Number.isInteger(limit)||limit<0)){setError('Inserisci un limite intero non negativo.');return;}setBusy(true);setFeedback({phase:'pending',title:'Prepariamo la scena…',detail:title});try{const data={titolo:title,data:new Date(draft.date).toISOString(),prezzoBase:cents,riduzioniAttive:draft.reductions,prezzoRidotto:reduced,integrazioneRidotti:draft.reductions&&draft.reductionTopUp,modalitaCassa:draft.cashMode,descrizione:draft.description.trim(),regista:draft.director.trim(),attori:draft.actors.trim(),locandinaUrl:draft.poster,attivo:draft.active,onlineBookingLimit:limit,prenotazioniChiuse:draft.closed,eventoSpeciale:draft.special};for(const key of ['luogo','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono'])if(draft.source[key]!==undefined)data[key]=draft.source[key];if(draft.useOfficialMap)data.seatMapKey=officialSeatMapKey;if(!draft.id&&draft.reserveSubscribers)data.reserveSubscribers=true;const patch=changedReplicaFields(data,draft.initial);const targets=draft.replicaScope==='all'?draft.replicas.filter(s=>+date(s.data)>Date.now()):[];const operations=[{id:draft.id,data},...targets.filter(()=>Object.keys(patch).length).map(s=>({id:s.id,data:patch}))];let saved=0;for(const operation of operations){try{await saveShow(operation.id,operation.data);saved++;}catch(e){throw new Error(saved+' di '+operations.length+' date salvate. '+(e.message||'Errore di connessione.')+' Riprova per completare il salvataggio.');}}setDraft(null);setFeedback({phase:'success',title:'Modifiche salvate!',detail:saved>1?saved+' repliche aggiornate. Ogni data mantiene il proprio orario.':title});}catch(e){setFeedback({phase:'error',title:'Salvataggio non riuscito',detail:e.message||'Riprova tra poco.'});}finally{setBusy(false);}}
+  const title=draft.title.trim();const limit=draft.limit===''?null:Number(draft.limit);if(limit!==null&&(!Number.isInteger(limit)||limit<0)){setError('Inserisci un limite intero non negativo.');return;}setBusy(true);setFeedback({phase:'pending',title:'Prepariamo la scena…',detail:title});try{const data={titolo:title,data:new Date(draft.date).toISOString(),prezzoBase:cents,riduzioniAttive:draft.reductions,prezzoRidotto:reduced,tariffeRidotte,integrazioneRidotti:draft.reductions&&draft.reductionTopUp,modalitaCassa:draft.cashMode,descrizione:draft.description.trim(),regista:draft.director.trim(),attori:draft.actors.trim(),locandinaUrl:draft.poster,attivo:draft.active,onlineBookingLimit:limit,prenotazioniChiuse:draft.closed,eventoSpeciale:draft.special};for(const key of ['luogo','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono'])if(draft.source[key]!==undefined)data[key]=draft.source[key];if(draft.useOfficialMap)data.seatMapKey=officialSeatMapKey;if(!draft.id&&draft.reserveSubscribers)data.reserveSubscribers=true;const patch=changedReplicaFields(data,draft.initial);const targets=draft.replicaScope==='all'?draft.replicas.filter(s=>+date(s.data)>Date.now()):[];const operations=[{id:draft.id,data},...targets.filter(()=>Object.keys(patch).length).map(s=>({id:s.id,data:patch}))];let saved=0;for(const operation of operations){try{await saveShow(operation.id,operation.data);saved++;}catch(e){throw new Error(saved+' di '+operations.length+' date salvate. '+(e.message||'Errore di connessione.')+' Riprova per completare il salvataggio.');}}setDraft(null);setFeedback({phase:'success',title:'Modifiche salvate!',detail:saved>1?saved+' repliche aggiornate. Ogni data mantiene il proprio orario.':title});}catch(e){setFeedback({phase:'error',title:'Salvataggio non riuscito',detail:e.message||'Riprova tra poco.'});}finally{setBusy(false);}}
  async function remove(){if(!deleting||busy)return;setBusy(true);setFeedback({phase:'pending',title:'Eliminazione in corso…',detail:deleting.titolo});try{await invoke('adminDeleteShow',{id:deleting.id});setFeedback({phase:'success',title:'Spettacolo eliminato',detail:deleting.titolo});setDeleting(null);}catch(e){setFeedback({phase:'error',title:'Spettacolo non eliminato',detail:e.message});}finally{setBusy(false);}}
  const previousDates=shows.filter(show=>show.seatMapKey!==officialSeatMapKey);
  function confirmOfficialMap(){
@@ -109,20 +127,39 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
       <label className="sa-check-line">
        <input type="checkbox" checked={draft.reductions}
         onChange={event => setDraft({ ...draft, reductions: event.target.checked })} />
-       Offri riduzioni under 25 e over 65
+       Offri biglietti ridotti
       </label>
       <div className="ar-show-prices">
        <label>{draft.reductions ? 'Intero in cassa (€)' : 'Prezzo unico in cassa (€)'}
         <input inputMode="decimal" value={draft.price} required
          onChange={event => setDraft({ ...draft, price: event.target.value })} />
        </label>
-       {draft.reductions && (
-        <label>Ridotto under 25 e over 65 (€)
-         <input inputMode="decimal" value={draft.reducedPrice} required
-          onChange={event => setDraft({ ...draft, reducedPrice: event.target.value })} />
-        </label>
-       )}
       </div>
+      {draft.reductions && <>
+       {draft.rates.map((rate,index)=><fieldset key={rate.id} className="sa-show-editor-group ar-reduced-rate">
+        <legend>Riduzione {index+1}</legend>
+        <div className="ar-show-prices">
+         <label>Nome tariffa
+          <input value={rate.label} required maxLength={65} placeholder="Es. Under 18 o Studenti"
+           onChange={event=>updateRate(rate.id,'label',event.target.value)} />
+         </label>
+         <label>Prezzo in cassa (€)
+          <input value={rate.price} required inputMode="decimal" placeholder="Es. 10,00"
+           onChange={event=>updateRate(rate.id,'price',event.target.value)} />
+         </label>
+        </div>
+        <label>Chi può usarla e cosa mostrare
+         <input value={rate.requirement} required maxLength={140} placeholder="Es. Fino a 17 anni, con documento"
+          onChange={event=>updateRate(rate.id,'requirement',event.target.value)} />
+        </label>
+        <button type="button" className="sa-secondary" aria-label={'Rimuovi riduzione '+(index+1)}
+         onClick={()=>setDraft(current=>({...current,rates:current.rates.filter(item=>item.id!==rate.id)}))}>Rimuovi riduzione</button>
+       </fieldset>)}
+       <div><button type="button" className="sa-secondary" disabled={draft.rates.length>=8}
+        onClick={()=>setDraft(current=>({...current,rates:[...current.rates,{
+          id:'reduced-'+crypto.randomUUID(),label:'',requirement:'',price:'',
+        }]}))}>Aggiungi riduzione</button></div>
+      </>}
       {draft.reductions && (
        <label className="sa-check-line">
         <input type="checkbox" checked={draft.reductionTopUp}

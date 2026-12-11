@@ -15,7 +15,7 @@ import { programmeLink } from '../lib/showProgrammeLink';
 import bookingPolicy from '../../functions/booking-policy.json';
 import MusicControl from '../components/Soundtrack';
 import SeatTariffPicker from '../components/SeatTariffPicker';
-import {hasReductions, minimumPrice, reductionTopUp, selectedTariffs} from '../lib/tariffs';
+import {bookingBaseTotal, hasReductions, minimumPrice, reductionTopUp, selectedTariffs} from '../lib/tariffs';
 
 function normalizeSeatToken(value) {
   return String(value || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -178,10 +178,8 @@ export default function PublicBookingPage({ soundtrack }) {
   const effectiveSelectedSeats = useMemo(() => selectedSeats.map(normalizeSeatToken), [selectedSeats]);
   const reductions = hasReductions(selectedShow);
   const ticketChoices = selectedTariffs(selectedShow,effectiveSelectedSeats,tariffs);
-  const hasReducedSeats = Object.keys(ticketChoices).length > 0;
   const topUpCents = reductionTopUp(selectedShow,ticketChoices);
-  const ticketTotalCents = effectiveSelectedSeats.reduce((sum,seat) =>
-    sum + (ticketChoices[seat] ? selectedShow.prezzoRidotto : selectedShow?.prezzoBase || bookingPolicy.defaultFullPriceCents), 0);
+  const ticketTotalCents = bookingBaseTotal(selectedShow,effectiveSelectedSeats,ticketChoices);
   const onlineFeeCents = bookingPolicy.onlineFeePerSeatCents * effectiveSelectedSeats.length;
   const onlineTotalCents = ticketTotalCents + onlineFeeCents;
   const whatsappLink = useMemo(() => getWhatsAppLink(selectedShow), [selectedShow]);
@@ -540,13 +538,6 @@ export default function PublicBookingPage({ soundtrack }) {
                 )}
               </div>
             </div>}
-            {hasReducedSeats && <div className="ar-booking-condition" role="status">
-              <strong>Documento per i biglietti ridotti</strong>
-              <p>{bookingPolicy.reductionDocumentNotice}
-                {topUpCents > 0 && <> Se il requisito di età non è rispettato, il botteghino può chiedere {formatMoney(topUpCents / 100)} di differenza per quel posto.</>}
-              </p>
-            </div>}
-
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               <InputField label="Nome" name="firstName" value={form.firstName} onChange={handleChange} />
               <InputField label="Cognome" name="lastName" value={form.lastName} onChange={handleChange} />

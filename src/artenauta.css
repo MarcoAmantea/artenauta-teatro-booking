@@ -233,6 +233,10 @@
   color-scheme:dark;
 }
 .ar-seat-tariff select:focus-visible { outline:2px solid #e62a46; outline-offset:2px; }
+.ar-seat-tariffs .ar-tariff-condition { margin: 3px 0 7px; overflow-wrap: anywhere; }
+.ar-show-tariffs .ar-reduced-rate { min-width: 0; }
+.ar-reduced-rate input { width: 100%; min-width: 0; }
+.ar-reduced-rate > button { justify-self: start; }
 .ar-show-tariffs .sa-check-line { margin:12px 0 4px; }
 @media (max-width:767px) {
   .ar-booking-music { display:block; position:relative; }
@@ -242,7 +246,7 @@
 }
 
 
-.ar-booking-condition,.ar-reduction-check {
+.ar-reduction-check {
   border:1px solid #66525a;
   border-radius:12px;
   padding:12px 14px;
@@ -250,8 +254,8 @@
   color:#fff1e9;
   min-width:0;
 }
-.ar-booking-condition strong,.ar-reduction-check strong { display:block; line-height:1.35; }
-.ar-booking-condition p,.ar-reduction-check span,.ar-reduction-check small {
+.ar-reduction-check strong { display:block; line-height:1.35; }
+.ar-reduction-check span,.ar-reduction-check small {
   display:block;
   margin-top:4px;
   font-size:.875rem;

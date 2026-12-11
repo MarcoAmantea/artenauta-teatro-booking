@@ -30,8 +30,9 @@ export default function ReductionCheck({booking, seat, onSaved}) {
 
   return <div className="ar-reduction-check" data-verified={verified}>
     <div>
-      <strong>{policy.ticketLabels[price.category]}</strong>
-      <span>{verified ? 'Documento verificato' : 'Documento da verificare'}</span>
+      <strong>{price.label || policy.ticketLabels[price.category] || 'Ridotto'}</strong>
+      {price.requirement && <small>{price.requirement}</small>}
+      <span>{verified ? 'Requisito verificato' : 'Requisito da verificare'}</span>
       {!verified && price.topUpCents > 0 && <small>Se il requisito manca, integrazione di {euro.format(price.topUpCents / 100)} prevista.</small>}
     </div>
     <button type="button" disabled={busy} onClick={toggle}
