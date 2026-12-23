@@ -11,7 +11,7 @@ export function auditoriumBookingSeatStatus(booking, seat) {
   return booking.ticketCollectedSeats?.[seat] === true ? 'collected' : 'boxoffice';
 }
 
-export default function AdminSeatMap({map=[],adminOccupiedSeats=new Set(),adminSeatStates={},adminPendingSeats=new Set(),lockedSeats=new Set(),vipSeats=new Set(),onToggle}) {
+export default function AdminSeatMap({map=[],occupiedSeatEntries,adminOccupiedSeats=new Set(),adminSeatStates={},adminPendingSeats=new Set(),lockedSeats=new Set(),vipSeats=new Set(),onToggle}) {
  const cols=Math.max(1,...map.map(row=>row.length));
  const width=cols*48+64,height=map.length*48+135;
  const [scale,setScale]=useState(1),[focus,setFocus]=useState('');
@@ -21,7 +21,7 @@ export default function AdminSeatMap({map=[],adminOccupiedSeats=new Set(),adminS
  useLayoutEffect(()=>{const el=viewport.current,c=zoomCenter.current;if(el&&c){el.scrollLeft=c.x*scale-el.clientWidth/2;el.scrollTop=c.y*scale-el.clientHeight/2;zoomCenter.current=null;}},[scale]);
  const zoom=factor=>{const el=viewport.current;if(el)zoomCenter.current={x:(el.scrollLeft+el.clientWidth/2)/scale,y:(el.scrollTop+el.clientHeight/2)/scale};setScale(v=>Math.max(1,Math.min(3,v*factor)));};
  const reset=()=>{zoomCenter.current=null;setScale(1);requestAnimationFrame(center);};
- if(map.flat().some(seat=>/^[A-Z]\d+$/.test(String(seat)))) return <AuditoriumSeatMap map={map} selectedSeats={[...adminPendingSeats]} reservedSeats={adminOccupiedSeats} lockedSeats={lockedSeats} onToggle={onToggle} admin adminSeatStates={adminSeatStates} />;
+ if(map.flat().some(seat=>/^[A-Z]\d+$/.test(String(seat)))) return <AuditoriumSeatMap occupiedSeatEntries={occupiedSeatEntries} map={map} selectedSeats={[...adminPendingSeats]} reservedSeats={adminOccupiedSeats} lockedSeats={lockedSeats} onToggle={onToggle} admin adminSeatStates={adminSeatStates} />;
  return <div className="sa-map">
   <div className="sa-map-top"><span>Piantina della sala</span><span>{map.flat().filter(s=>s!=null&&s!=='').length} posti</span></div>
   <p className="sa-map-instruction"><Move size={16} aria-hidden="true"/> Sala intera. Usa + per ingrandire e scorrere i posti; Centra ripristina la vista completa.</p>

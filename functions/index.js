@@ -81,6 +81,8 @@ exports.adminSaveShow=callable(async({id,data})=>{
     M.assertLayoutCompatible(next,ctx.claims);
     if(Object.values(ctx.claims).some(claim=>claim.subscriber) && series(next)!==series(ctx.show))M.fail('Libera prima i posti dalla sezione Abbonati per cambiare titolo o stagione.');
     ctx.updateShow(patch);
+    // Keep the Firestore event small even when old and new posters are both inline.
+    ctx.set(ref('calendarRevisions',id),{changedAt:FieldValue.serverTimestamp()});
     if(!ctx.showExists && data.reserveSubscribers===true)await subscribers.seedSingle(tx,ctx,id);
     return {id};
   },{allowCreate:true});
@@ -114,6 +116,7 @@ exports.adminSetSeatBlocked=callable(({showId,seat,blocked,seatMapKey})=>{
 
 exports.adminDeleteShow=callable(async({id})=>store.mutate(id,[],ctx=>{
   if(Object.keys(ctx.claims).length)M.fail('Ci sono prenotazioni o pagamenti in corso. Nascondi lo spettacolo se non vuoi mostrarlo.');
+  ctx.set(ref('calendarRevisions',id),{changedAt:FieldValue.serverTimestamp()});
   ctx.delete(ref('spettacoli',id));ctx.delete(ref('seatState',id));ctx.delete(ref('showAvailability',id));ctx.delete(officeShow(db,id));return {id,deleted:true};
 }),true);
 exports.adminAddBooking=callable(async({id,data})=>{
@@ -517,11 +520,11 @@ exports.reconcileCheckouts=callable(async({showId,afterId})=>{
   for(const doc of snapshots.docs){try{if((await lifecycle.reconcile(doc)).status==='pending')unresolved.push(doc.id);}catch(error){unresolved.push(doc.id);console.error('checkout_reconciliation_failed',{lockId:doc.id,code:error.code||error.type||'unknown'});}}
   return {checked:snapshots.size,unresolved,nextCursor:snapshots.size===5?snapshots.docs.at(-1).id:null};
 },true,checkoutEmailOptions);
-exports.retryBookingEmails=onSchedule({...emailOptions,schedule:"every 10 minutes",timeoutSeconds:180,maxInstances:1},async()=>{
+async function retryBookingEmails(){
   if(process.env.ENABLE_EMAILS!=="true")return;
   const pending=await db.collection("emailJobs").where("pending","==",true).where("attempts","<",5).limit(15).get();
   await Promise.all(pending.docs.map(job=>deliverEmail(db,job.id)));
-});
+}
 exports.retryBookingEmail=callable(async({id})=>{await deliverEmail(db,M.id(id));return {ok:true};},true,emailOptions);
 
 // Checkout expiry is reconciled independently of webhook delivery.
@@ -537,8 +540,6 @@ exports.adminListAttendanceRequests=callable(({showId})=>attendance.list(showId)
 exports.adminRevokeAttendanceRequest=callable(({id})=>attendance.revoke(id),true);
 exports.confirmCashAttendance=onRequest({invoker:'public'},require('./attendance-http.cjs').handler(attendance));
 exports.dispatchCashAttendance=onSchedule({...emailOptions,schedule:'every 2 minutes',timeZone:'Europe/Rome',timeoutSeconds:150,maxInstances:1},()=>attendance.dispatch());
-exports.publishEditorialSchedule=onSchedule({schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:40,maxInstances:1,retryCount:1},()=>publishScheduled(db,()=>FieldValue.serverTimestamp()));
-exports.expireCashAttendance=onSchedule({schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:300,retryCount:3},()=>attendance.sweep());
 
 
 // Personal booking links: read-only GET and explicit, transactional cancellation.
@@ -552,9 +553,44 @@ exports.bookingEmailLogo=onRequest({invoker:'public'},(req,res)=>{
 const {onDocumentCreated}=require('firebase-functions/v2/firestore');
 const cancellationMailer=require('./cancellation-email.cjs').makeCancellationMailer({db});
 exports.notifyBookingCancellation=onDocumentCreated({secrets:['BREVO_API_KEY'],document:'cancellationEmailJobs/{id}',retry:true,maxInstances:1,concurrency:1},event=>cancellationMailer.deliver(event.params.id));
-exports.retryCancellationEmails=onSchedule({secrets:['BREVO_API_KEY'],schedule:'every 5 minutes',timeZone:'Europe/Rome',timeoutSeconds:120,maxInstances:1},()=>cancellationMailer.sweep());
 
 
 exports.adminSaveSubscriber=callable(data=>subscribers.save(data),true);
 exports.adminAssignSubscriber=callable(data=>subscribers.assign(data),true);
 exports.adminRemoveSubscriber=callable(data=>subscribers.remove(data),true);
+
+const {onDocumentWritten}=require('firebase-functions/v2/firestore');
+const calendar=require('./public-calendar.cjs');
+function publishCalendar(event){
+  return calendar.publish(db,event.params.id);
+}
+exports.publishShowCalendar=onDocumentWritten({document:'calendarRevisions/{id}',retry:true},publishCalendar);
+exports.publishCalendarAvailability=onDocumentWritten({document:'showAvailability/{id}',retry:true},event=>{
+  const {before,after}=event.data;
+  if(calendar.unavailable(before.data())!==calendar.unavailable(after.data()))return publishCalendar(event);
+});
+
+// The original checkout sweep and attendance dispatcher keep their own schedules.
+// Use the scheduled slot, not the invocation time, to handle delayed deliveries.
+let calendarInitialized=false;
+async function ensureCalendar(){
+  if(calendarInitialized)return;
+  await calendar.publish(db);
+  calendarInitialized=true;
+}
+
+exports.scheduledMaintenance=onSchedule({
+  ...emailOptions,schedule:'*/5 * * * *',timeZone:'Etc/UTC',
+  timeoutSeconds:300,retryCount:3,maxInstances:1
+},async event=>{
+  const tasks=[
+    ['editorial',()=>publishScheduled(db,()=>FieldValue.serverTimestamp())],
+    ['attendance',()=>attendance.sweep()],
+    ['cancellations',()=>cancellationMailer.sweep()],
+    ['calendar',ensureCalendar],
+  ];
+  if(new Date(event.scheduleTime).getUTCMinutes()%10===0)tasks.push(['bookingEmails',retryBookingEmails]);
+  const results=await Promise.allSettled(tasks.map(async ([,run])=>run()));
+  const failures=tasks.filter((_,index)=>results[index].status==='rejected').map(([name])=>name);
+  if(failures.length)throw Error('Scheduled tasks failed: '+failures.join(', '));
+});

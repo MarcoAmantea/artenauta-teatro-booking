@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Database, FileText, Bell, CalendarCheck, CalendarDays, Star, CreditCard, LayoutDashboard, LogOut, Menu, MessageSquare, Theater, Ticket, Settings, Users, X, ArrowUpRight } from 'lucide-react';
+import { Archive, ArrowLeftRight, Database, FileText, Bell, CalendarCheck, CalendarDays, Star, CreditCard, LayoutDashboard, LogOut, Menu, MessageSquare, Theater, Ticket, Settings, Users, X, ArrowUpRight } from 'lucide-react';
 export const adminSections = [
   ['overview','Riepilogo',LayoutDashboard], ['map','Aggiungi spettatore',Theater],
   ['bookings','Spettatori',Users], ['attendance','Presenze',CalendarCheck], ['subscribers','Abbonati',Star], ['events','Spettacoli',CalendarDays],
-  ['documents','Documenti',FileText], ['database','Database',Database], ['payments','Pagamenti',CreditCard], ['sms','Messaggi',MessageSquare], ['settings','Impostazioni',Settings],
+  ['documents','Documenti',FileText], ['archive','Archivio',Archive], ['database','Database',Database], ['payments','Pagamenti',CreditCard], ['sms','Messaggi',MessageSquare], ['settings','Impostazioni',Settings],
 ];
 const descriptions = {
   subscribers:'Gestisci le schede e assegna i posti per ogni replica.',
   settings:'Aggiorna la locandina della rassegna e i destinatari delle notifiche.',
   database:'Tutti gli spettatori, in un unico PDF aggiornato al download.',
+  archive:'Consulta gli incassi e scarica i documenti delle date passate.',
   documents:'Scarica elenco spettatori e piantina in PDF.',
   overview:'Scegli uno spettacolo e controlla posti, prenotazioni e incassi.',
   map:'Scegli i posti, compila i dati e conferma la prenotazione.',
@@ -50,7 +51,7 @@ export function AdminShell({activeTab,onNavigate,logout,children,notifications=[
     </div>
     <nav className="sa-mobile-nav" aria-label="Navigazione mobile">
       {adminSections.filter(([key])=>['map','bookings','documents'].includes(key)).map(([key,label,Icon])=><button key={key} aria-current={activeTab===key?'page':undefined} className={activeTab===key?'is-active':''} onClick={()=>navigate(key)}><Icon size={22}/><span>{key==='map'?'Aggiungi':label}</span></button>)}
-      <button aria-haspopup="dialog" className={['overview','events','attendance','documents','database','payments','sms','settings'].includes(activeTab)?'is-active':''} onClick={()=>setPanel('menu')}><Menu size={22}/><span>Menu</span></button>
+      <button aria-haspopup="dialog" className={['overview','events','attendance','documents','archive','database','payments','sms','settings'].includes(activeTab)?'is-active':''} onClick={()=>setPanel('menu')}><Menu size={22}/><span>Menu</span></button>
     </nav>
     <dialog ref={dialog} className="sa-admin-dialog" aria-labelledby="admin-dialog-title" onCancel={()=>setPanel('')} onClose={()=>setPanel('')}>
       <div className="sa-panel-heading"><h2 id="admin-dialog-title">{panel==='menu'?'Tutte le sezioni':'Notifiche'}</h2><button className="sa-icon-button" aria-label="Chiudi" onClick={()=>setPanel('')}><X size={22}/></button></div>

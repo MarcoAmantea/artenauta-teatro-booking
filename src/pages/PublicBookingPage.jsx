@@ -1,5 +1,4 @@
 import { isStaffPreview } from '../lib/staffPreview';
-import { programmeCategory } from '../lib/programme.mjs';
 import { isAuditorium } from '../lib/venues.mjs';
 import { configured } from '../lib/firebase';
 import { publicUrl } from '../lib/brand.mjs';
@@ -99,21 +98,19 @@ export default function PublicBookingPage({ soundtrack }) {
   useEffect(() => {
     setShowsLoading(true);
     setShowsError(false);
-    const unsub = watchRows('spettacoli', (rows) => {
-      const data = rows
-        .filter((item) => item.attivo !== false)
-        .sort((a, b) => getShowTime(a.data) - getShowTime(b.data));
-
-      setShows(data);
+    const id = searchParams.get('show');
+    if (!id || id.includes('/')) {
+      setShows([]);
+      setSelectedShowId('');
       setShowsLoading(false);
-
-      const requestedShowId = searchParams.get('show');
-      if (requestedShowId && data.some((item) => item.id === requestedShowId)) {
-        setSelectedShowId(requestedShowId);
-      } else setSelectedShowId('');
-    }, () => { setShowsLoading(false); setShowsError(true); });
-
-    return () => unsub();
+      return;
+    }
+    return watchRows('spettacoli', rows => {
+      const visible = rows.filter(show => show.attivo !== false);
+      setShows(visible);
+      setSelectedShowId(visible.length ? id : '');
+      setShowsLoading(false);
+    }, () => { setShowsLoading(false); setShowsError(true); }, {id});
   }, [searchParams]);
 
   useEffect(() => {
@@ -437,8 +434,8 @@ export default function PublicBookingPage({ soundtrack }) {
           <h1>{selectedShow.titolo}</h1>
           <p className="sa-booking-venue">{isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow.luogo || 'Teatro Comunale Diana'}</p>
           <div className="sa-booking-session"><strong>{formatDateTimeLabel(selectedShow.data)}</strong><button type="button" onClick={() => {
-            const category = programmeCategory(shows, selectedShow);
-            navigate('/home?categoria=' + category + '&repliche=' + encodeURIComponent(selectedShow.id));
+            // The home page resolves the category from the full programme.
+            navigate('/home?repliche=' + encodeURIComponent(selectedShow.id));
           }}>Cambia data</button></div>
           {programmeLink(selectedShow.id) && <a className="sa-booking-programme" href={programmeLink(selectedShow.id)} target="_blank" rel="noopener">Programma di sala <span aria-hidden="true">↗</span></a>}
           <p className="sa-booking-price">{reductions && 'Da '}{formatMoney(minimumPrice(selectedShow) / 100)} a posto</p>

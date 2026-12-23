@@ -3,7 +3,9 @@ import SiteSettingsPanel from '../components/SiteSettingsPanel';
 import BoxOfficeAccess from '../components/BoxOfficeAccess';
 import AuditoriumTicketCollection from '../components/AuditoriumTicketCollection';
 import SpectatorDatabase from '../components/SpectatorDatabase';
-import {compareSeatEntries} from '../lib/spectatorDocuments';
+import {paidAmountsBySeat, summarizePayments} from '../lib/showReceipts.mjs';
+import {useCancellationLedger} from '../lib/useCancellationLedger';
+import {compareSeatEntries, showTime} from '../lib/spectatorDocuments';
 import {useUpcomingShows} from '../lib/useUpcomingShows';
 import SimpleEventTimeline from '../components/SimpleEventTimeline';
 import AdminSaveModal from '../components/AdminSaveModal';
@@ -484,7 +486,13 @@ export default function AdminPage() {
     return () => { window.removeEventListener('offline',offline); window.removeEventListener('online',online); };
   }, []);
   const [bookings, setBookings] = useState([]);
-  const [selectedShowId, setSelectedShowId] = useState("");
+  const [activeTab, setActiveTab] = useState("map");
+  const [currentId, setCurrentId] = useState("");
+  const [archiveId, setArchiveId] = useState("");
+  const [bookingsLoadedFor, setBookingsLoadedFor] = useState(null);
+  const inArchive = activeTab === 'archive';
+  const selectedShowId = inArchive ? archiveId : currentId;
+  const setSelectedShowId = inArchive ? setArchiveId : setCurrentId;
   const [blockMode,setBlockMode] = useState(false);
   const [blockBusy,setBlockBusy] = useState(false);
   const [liveLocks, setLiveLocks] = useState({ showId: '', seats: [] });
@@ -498,9 +506,11 @@ export default function AdminPage() {
   }, [isAdmin, selectedShowId]);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
-  const [cancellations,setCancellations]=useState([]);
-  useEffect(()=>{setCancellations([]);if(!isAdmin||!selectedShowId)return;return watchRows('bookingCancellations',setCancellations,()=>setConnection('error'),{showId:selectedShowId});},[isAdmin,selectedShowId]);
-  const retainedCash=cancellations.reduce((sum,c)=>sum+Number(c.retainedAmountTotal||0),0)/100;
+  const needsReceipts = ['archive','overview','bookings','payments','documents'].includes(activeTab);
+  const {rows: cancellations, retainedRevenue, retainedCash, retainedOnline, ready: ledgerReady, error: cancellationError}
+    = useCancellationLedger(selectedShowId, isAdmin && needsReceipts);
+  const receiptsReady = ledgerReady && bookingsLoadedFor === selectedShowId;
+
   const [reconciling, setReconciling] = useState(false);
   const reconciliationCursor = useRef({showId:null,afterId:null});
   async function reconcilePayments() {
@@ -518,7 +528,6 @@ export default function AdminPage() {
     finally { setReconciling(false); }
   }
 
-  const [activeTab, setActiveTab] = useState("map");
   const adminVenue = 'diana';
   const [saveFeedback,setSaveFeedback]=useState(null);
   const venue = {id:adminVenue,logo:'/logo-compagnia.png',name:'Artenauta Teatro',city:'Teatro Comunale Diana'};
@@ -563,6 +572,7 @@ export default function AdminPage() {
     }, () => {setConnection('error');setDataLoaded(v=>({...v,shows:true}));}, {order:['data','asc']});
   }, [isAdmin]);
   useEffect(() => {
+    setBookingsLoadedFor(null);
     seenBookings.current=null;
     setBookings([]);
     if (!isAdmin || !selectedShowId) {setDataLoaded(v=>({...v,bookings:true}));return;}
@@ -574,8 +584,9 @@ export default function AdminPage() {
         if(fresh.length)notify('Nuove prenotazioni',fresh.length+' nuove prenotazioni per questo spettacolo.');
       }
       seenBookings.current=new Set(next.map(b=>b.id));
+      setBookingsLoadedFor(selectedShowId);
       setBookings(next);setDataLoaded(v=>({...v,bookings:true}));
-    }, () => {setConnection('error');setDataLoaded(v=>({...v,bookings:true}));}, {showId:selectedShowId,order:['createdAt','desc']});
+    }, () => {setBookingsLoadedFor(null);setConnection('error');setDataLoaded(v=>({...v,bookings:true}));}, {showId:selectedShowId,order:['createdAt','desc']});
   }, [isAdmin,selectedShowId]);
 
   useEffect(() => {
@@ -589,22 +600,25 @@ export default function AdminPage() {
     setForm((prev) => ({ ...prev, seats: "" }));
     setSeatTariffs({});
   }, [selectedShowId]);
-const futureShows = useUpcomingShows(visibleShows);
+  const futureShows = useUpcomingShows(visibleShows);
+  const pastShows = useMemo(() => {
+    const upcoming = new Set(futureShows.map(show => show.id));
+    return visibleShows.filter(show => Number.isFinite(showTime(show)) && !upcoming.has(show.id))
+      .sort((a, b) => showTime(b) - showTime(a));
+  }, [visibleShows, futureShows]);
+  const selectableShows = inArchive ? pastShows : futureShows;
+  const selectedShow = selectableShows.find(show => show.id === selectedShowId) || null;
   const initialShowChosen = useRef(false);
-  useEffect(() => { if(!initialShowChosen.current && futureShows.length) {initialShowChosen.current=true;setSelectedShowId(futureShows[0].id);} }, [futureShows]);
-  const selectedShow = useMemo(
-  () => futureShows.find((item) => item.id === selectedShowId) || null,
-  [futureShows, selectedShowId]
-);
-useEffect(() => {
-  if (!selectedShowId) return;
+  useEffect(() => {
+    if (!dataLoaded.shows) return;
+    if (inArchive) {
+      if (!selectedShow) setArchiveId(pastShows[0]?.id || "");
+    } else if (!initialShowChosen.current && futureShows.length) {
+      initialShowChosen.current = true;
+      setCurrentId(futureShows[0].id);
+    } else if (currentId && !selectedShow) setCurrentId("");
+  }, [dataLoaded.shows, inArchive, selectedShow, pastShows, futureShows, currentId]);
 
-  const existsInFutureShows = futureShows.some((show) => show.id === selectedShowId);
-
-  if (!existsInFutureShows) {
-    setSelectedShowId("");
-  }
-}, [futureShows, selectedShowId]);
 async function handleSaveOnlineLimit() {
   if (!selectedShow) {
     setMessage("Seleziona prima uno spettacolo.");
@@ -767,8 +781,8 @@ async function handleSaveOnlineLimit() {
   );
 
   const totalRevenue = useMemo(
-    () => retainedCash+paidBookings.reduce((sum, item) => sum + Number(item.displayAmountEuro || 0), 0),
-    [paidBookings,retainedCash]
+    () => retainedRevenue+paidBookings.reduce((sum, item) => sum + Number(item.displayAmountEuro || 0), 0),
+    [paidBookings,retainedRevenue]
   );
 
   const totalSpectators = useMemo(
@@ -779,7 +793,8 @@ async function handleSaveOnlineLimit() {
   const seatEntries = useMemo(
     () =>
       showBookings.flatMap((booking) =>
-        (booking.seats.length ? booking.seats : [booking.posto || "-"]).map((seat) => ({
+        [...paidAmountsBySeat(booking)].map(([seat, paidCents]) => ({
+          paidCents,
           key: `${booking.id}-${seat}`,
           booking,
           seat: String(seat),
@@ -859,71 +874,8 @@ const sortedShowBookings = useMemo(() => {
 
 const paymentSearch = useMemo(() => search.trim().toLowerCase(), [search]);
 
-const paymentSummary = useMemo(() => {
-  const summary = {
-    totalEuro: 0,
-    totalEntries: showBookings.length,
-    totalSeats: 0,
-    paidEuro: 0,
-    paidSeats: 0,
-    onlineEuro: 0,
-    onlineBookedSeats: 0,
-    onlineSeats: 0,
-    onlineEntries: 0,
-    manualEuro: 0,
-    manualSeats: 0,
-    manualEntries: 0,
-    unpaidSeats: 0,
-    unpaidEntries: 0,
-    accreditiSeats: 0,
-    latestPaidAt: null,
-  };
-
-  showBookings.forEach((item) => {
-    const seatCount = item.seats.length;
-    const amount = Number(item.displayAmountEuro || 0);
-
-    summary.totalSeats += seatCount;
-    if (item.subscriberId) return;
-    if (item.displayAccredito) {
-      summary.accreditiSeats += seatCount;
-      return;
-    }
-
-    // A seat split to change its payment keeps the public cash booking's limit flag.
-    const bookedOnWebsite = item.source === "public_cash" || item.source === "stripe" || Boolean(item.stripeSessionId) ||
-      (item.source === "admin_split_payment_status" && typeof item.beyondOnlineLimit === "boolean");
-    if (bookedOnWebsite) summary.onlineBookedSeats += seatCount;
-
-    if (item.displayStatus === "paid") {
-      summary.onlineEntries += 1;
-      summary.onlineSeats += seatCount;
-      summary.onlineEuro += amount;
-    }
-
-    if (item.displayStatus === "manual_paid") {
-      summary.manualEntries += 1;
-      summary.manualSeats += seatCount;
-      summary.manualEuro += amount;
-    }
-
-    if (item.displayStatus === "paid" || item.displayStatus === "manual_paid") {
-      summary.paidSeats += seatCount;
-      summary.paidEuro += amount;
-      summary.totalEuro += amount;
-      const ts = getBookingTimestamp(item.createdAt);
-      if (!summary.latestPaidAt || ts > getBookingTimestamp(summary.latestPaidAt)) {
-        summary.latestPaidAt = item.createdAt;
-      }
-    } else {
-      summary.unpaidEntries += 1;
-      summary.unpaidSeats += seatCount;
-    }
-  });
-
-  summary.totalEuro+=retainedCash;summary.paidEuro+=retainedCash;summary.manualEuro+=retainedCash;
-  return summary;
-}, [showBookings,retainedCash]);
+const paymentSummary = useMemo(() => summarizePayments(showBookings, retainedCash, retainedOnline),
+  [showBookings, retainedCash, retainedOnline]);
 
 const filteredPaymentBookings = useMemo(() => {
   return sortedShowBookings.filter((item) => {
@@ -1221,13 +1173,11 @@ const paymentsCollectionLabel = useMemo(() => {
       return;
     }
 
-    const docPdf = new jsPDF({orientation:isAuditorium(selectedShow)?'landscape':'portrait'});
+    const docPdf = new jsPDF({orientation:'landscape'});
     const title = selectedShow.titolo || "Spettacolo";
     const showDateTime = formatDateTime(selectedShow.data);
-    const onlinePaidCount = showBookings
-      .filter((item) => isOnlinePaidBooking(item))
-      .reduce((sum, item) => sum + item.seats.length, 0);
-
+    const currency = new Intl.NumberFormat('it-IT', {style: 'currency', currency: 'EUR'});
+    const amountColumn = isAuditorium(selectedShow) ? 7 : 6;
     const rows = [...seatEntries].sort(compareSeatEntries).map((entry) => {
       const rowLabel = entry.seatMeta?.rowLabel || "-";
       const seatNumber = entry.seatMeta?.seatNumber || entry.seat || "-";
@@ -1242,6 +1192,7 @@ const paymentsCollectionLabel = useMemo(() => {
         entry.booking.displayBookedBy || "-",
         pagamentoFinale,
         ...(isAuditorium(selectedShow)?[entry.booking.ticketCollectedSeats?.[entry.seat]===true?"Ritirato":"Non ritirato"]:[]),
+        currency.format(entry.paidCents / 100),
       ];
     });
 
@@ -1250,25 +1201,28 @@ const paymentsCollectionLabel = useMemo(() => {
     docPdf.setFontSize(10);
     docPdf.text(`Data e orario: ${showDateTime}`, 14, 26);
     docPdf.text(`Totale posti prenotati: ${rows.length}`, 14, 32);
-    docPdf.text(`Pagati online: ${onlinePaidCount}`, 14, 38);
-    docPdf.text(`Non pagati: ${unpaidTicketsCount}`, 75, 38);
-
-    docPdf.text("Abbonati: " + subscriberSeats.size, 130, 38);
+    docPdf.text(`Pagati online: ${paymentSummary.onlineSeats}    Pagati al botteghino: ${paymentSummary.manualSeats}    Accrediti: ${paymentSummary.accreditiSeats}    Abbonati: ${paymentSummary.subscriberSeats}    Da pagare: ${paymentSummary.unpaidSeats}`, 14, 38);
     autoTable(docPdf, {
       startY: 44,
-      head: [["Cognome", "Nome", "Posto", "Telefono / email", "Prenotato da", "Pagamento", ...(isAuditorium(selectedShow)?["Biglietto"]:[])]],
+      head: [["Cognome", "Nome", "Posto", "Telefono / email", "Prenotato da", "Pagamento", ...(isAuditorium(selectedShow)?["Biglietto"]:[]), "Importi"]],
       body: rows,
+      foot: [
+        ...(retainedRevenue > 0 ? [
+          [{content: 'Totale posti in elenco', colSpan: amountColumn}, currency.format(seatEntries.reduce((n, entry) => n + entry.paidCents, 0) / 100)],
+          [{content: 'Incasso trattenuto per disdette', colSpan: amountColumn}, currency.format(retainedRevenue)],
+        ] : []),
+        [{content: 'Incasso totale', colSpan: amountColumn}, currency.format(paymentSummary.totalEuro)],
+      ],
+      showFoot: 'lastPage',
+      footStyles: {fillColor: [26, 26, 26], halign: 'right'},
       margin: { left: 14, right: 14 },
       rowPageBreak: "avoid",
       styles: { fontSize: 9, cellPadding: 2, overflow: "linebreak", valign: "middle" },
       headStyles: { fillColor: [26, 26, 26] },
-      columnStyles: isAuditorium(selectedShow)?{}:{
-        0: { cellWidth: 44, fontStyle: "bold" },
-        1: { cellWidth: 34 },
-        2: { cellWidth: 23 },
-        3: { cellWidth: 27 },
-        4: { cellWidth: 27 },
-        5: { cellWidth: 27 },
+      columnStyles: {
+        0: {fontStyle: 'bold'},
+        3: {cellWidth: 55},
+        [amountColumn]: {cellWidth: 26, halign: 'right'},
       },
     });
 
@@ -1377,39 +1331,48 @@ const paymentsCollectionLabel = useMemo(() => {
         <section className="rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm  md:p-5">
           <div className="rounded-[22px] border border-neutral-200 bg-neutral-50 p-4">
             <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
-              Spettacolo e data da gestire
+              {inArchive ? "Spettacoli passati" : "Spettacolo e data da gestire"}
             </div>
 
             <select
-              aria-label="Spettacolo e data da gestire"
+              aria-label={inArchive ? "Spettacoli passati" : "Spettacolo e data da gestire"}
               value={selectedShowId}
               onChange={(e) => setSelectedShowId(e.target.value)}
               className="mt-2 w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm font-bold text-neutral-950 outline-none focus:border-red-500"
             >
-              <option value="" className="bg-white text-neutral-500">
+              <option value="" disabled={inArchive} className="bg-white text-neutral-500">
                 Seleziona uno spettacolo
               </option>
-              {futureShows.map((show) => (
+              {selectableShows.map((show) => (
   <option key={show.id} value={show.id} className="bg-white text-neutral-950">
     {formatShowOptionLabel(show)}
   </option>
 ))}
             </select>
 
-            {selectedShow && <p className="sa-current-show"><strong>{selectedShow.titolo}</strong><span>{formatDateTime(selectedShow.data)}</span><span className={showClosed?'is-closed':'is-open'}>{showClosed?'Prenotazioni online chiuse':'Prenotazioni online aperte'}</span></p>}
+            {selectedShow && <p className="sa-current-show"><strong>{selectedShow.titolo}</strong><span>{formatDateTime(selectedShow.data)}</span>{inArchive ? <span>Concluso</span> : <span className={showClosed?'is-closed':'is-open'}>{showClosed?'Prenotazioni online chiuse':'Prenotazioni online aperte'}</span>}</p>}
 
           </div>
         </section>
 
 
       </div>
-      {['payments','overview'].includes(activeTab)&&retainedCash>0&&<section className="sa-panel"><h2>Disdette già pagate in cassa</h2><p>{retainedCash.toFixed(2)} € di incassi conservati nello storico. I posti sono stati liberati; non è stato emesso un rimborso automatico.</p>{cancellations.filter(c=>c.retainedAmountTotal>0).map(c=><p key={c.id}>{[c.booking?.firstName||c.booking?.nome,c.booking?.lastName||c.booking?.cognome].filter(Boolean).join(' ')} · Posti {c.booking?.seats?.join(', ')} · {(c.retainedAmountTotal/100).toFixed(2)} €</p>)}</section>}
+      {selectedShow && cancellationError && <p role="alert">{cancellationError}</p>}
+      {inArchive && dataLoaded.shows && !pastShows.length && <p className="sa-panel">Nessuno spettacolo in archivio.</p>}
+      {inArchive && selectedShow && <section className="sa-panel">
+        <h2>Incassi · {selectedShow.titolo}</h2>
+        {receiptsReady ? <>
+          <RevenueBreakdown summary={paymentSummary} showTotal />
+          {retainedRevenue > 0 && <p>Di cui {retainedRevenue.toFixed(2).replace('.', ',')} € trattenuti per disdette.</p>}
+        </> : <p role="status">{cancellationError || connection === 'error' ? 'Incassi non disponibili.' : 'Caricamento incassi…'}</p>}
+      </section>}
+      {['payments','overview'].includes(activeTab)&&retainedRevenue>0&&<section className="sa-panel"><h2>Disdette già pagate</h2><p>{retainedRevenue.toFixed(2)} € di incassi conservati nello storico. I posti sono stati liberati; non è stato emesso un rimborso automatico.</p>{cancellations.filter(c=>c.retainedAmountTotal>0).map(c=><p key={c.id}>{[c.booking?.firstName||c.booking?.nome,c.booking?.lastName||c.booking?.cognome].filter(Boolean).join(' ')} · Posti {c.booking?.seats?.join(', ')} · {(c.retainedAmountTotal/100).toFixed(2)} €</p>)}</section>}
       {selectedShow && !hasOfficialSeatMap(selectedShow) && ['map','bookings','overview','documents','subscribers'].includes(activeTab) && <p className="sa-panel">Per assegnare nuovi posti a questa data, attiva la piantina ufficiale in Spettacoli. Le prenotazioni già registrate sono consultabili in Spettatori.</p>}
-      {activeTab === 'overview' && <DashboardOverview show={selectedShow} shows={futureShows} bookings={sortedShowBookings} paymentSummary={paymentSummary} map={seatMap} occupied={occupiedSeatSet} adminSeatStates={adminSeatStates} lockedSeats={lockedSeatSet} loading={!dataLoaded.shows || !dataLoaded.bookings} onNavigate={setActiveTab} onSeat={id => { setActiveTab('map'); handleMapSeatToggle(id); }} />}
-      {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
+      {activeTab === 'overview' && <DashboardOverview receiptsReady={receiptsReady} show={selectedShow} shows={futureShows} bookings={sortedShowBookings} paymentSummary={paymentSummary} map={seatMap} occupied={occupiedSeatSet} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} lockedSeats={lockedSeatSet} loading={!dataLoaded.shows || !dataLoaded.bookings} onNavigate={setActiveTab} onSeat={id => { setActiveTab('map'); handleMapSeatToggle(id); }} />}
+      {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
       {activeTab === 'settings' && <><SiteSettingsPanel /><BoxOfficeAccess /></>}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
-          {activeTab === 'documents' && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!dataLoaded.bookings}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
+          {(activeTab === 'documents' || inArchive) && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
 {activeTab === 'events' && <><SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);setActiveTab('map');}}/>{selectedShow&&<section className="sa-panel sa-online-policy"><h2>Vendite online · {selectedShow.titolo}</h2><div className="mt-4 flex items-start justify-between gap-3">
                   
 
@@ -1501,7 +1464,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     vipSeats={new Set((selectedShow?.vipSeats || []).map(String))}
                     lockedSeats={lockedSeatSet}
                     mode="admin"
-                    adminOccupiedSeats={occupiedSeatSet} adminSeatStates={adminSeatStates}
+                    adminOccupiedSeats={occupiedSeatSet} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries}
                     adminPendingSeats={new Set(seatDrafts.map(String))}
                     onToggle={blockMode ? toggleBlockedSeat : handleMapSeatToggle}
                   />
@@ -1708,7 +1671,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     vipSeats={new Set((selectedShow?.vipSeats || []).map(String))}
                     lockedSeats={lockedSeatSet}
                   mode="admin"
-                  adminOccupiedSeats={occupiedSeatSet} adminSeatStates={adminSeatStates}
+                  adminOccupiedSeats={occupiedSeatSet} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries}
                   adminPendingSeats={new Set()}
                   onToggle={handleMapSeatToggle}
                 />

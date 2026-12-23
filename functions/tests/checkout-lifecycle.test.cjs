@@ -16,3 +16,14 @@ test('checkout: missing session proven absent in same mode can be released',asyn
 test('checkout: switching Stripe modes never frees an unverified hold',async()=>{const old=process.env.STRIPE_SECRET_KEY;process.env.STRIPE_SECRET_KEY='rk_live_fixture';try{const f=fixture({hold:{sessionId:null,stripeLivemode:false}});await assert.rejects(f.service.reconcile(f.doc),/mode_mismatch/);assert.equal(f.released,0);}finally{if(old===undefined)delete process.env.STRIPE_SECRET_KEY;else process.env.STRIPE_SECRET_KEY=old;}});
 test('checkout: incomplete asynchronous payment keeps seats protected',async()=>{const f=fixture({session:{...open,status:'complete',payment_status:'unpaid'}});assert.equal((await f.service.reconcile(f.doc,{cancel:true})).status,'pending');assert.equal(f.expireCalls,0);});
 test('checkout: sweep advances its cursor past unresolved records',async()=>{let saved;const docs=Array.from({length:20},(_,i)=>({id:'hold'+i,data:()=>({releaseAfter:1,status:'pending',sessionId:'cs_example'})}));const checkpoint={get:async()=>({data:()=>({cursor:'old'})}),set:async x=>{saved=x;}};const query={where(){return this;},orderBy(){return this;},startAfter(x){assert.equal(x,'old');return this;},limit(){return this;},get:async()=>({docs,size:20})};const service=makeLifecycle({db:{collection:name=>name==='systemJobs'?{doc:()=>checkpoint}:query},getStripe:()=>{throw Object.assign(Error('permission'),{code:'permission'});},FieldPath:{documentId:()=> '__name__'},now:()=>700000});const old=console.error;console.error=()=>{};try{const result=await service.sweep();assert.equal(result.unresolved,20);assert.equal(saved.cursor,'hold19');}finally{console.error=old;}});
+
+test('checkout: an idle warm sweep reads only the pending queue and does not write',async()=>{
+  let reads=0,checks=0;
+  const checkpoint={get:async()=>{reads++;return {data:()=>undefined};},set:async()=>assert.fail('unexpected write')};
+  const query={where(){return this;},orderBy(){return this;},limit(){return this;},get:async()=>{checks++;return {size:0,docs:[]};}};
+  const service=makeLifecycle({db:{collection:name=>name==='systemJobs'?{doc:()=>checkpoint}:query},FieldPath:{documentId:()=>'__name__'}});
+  await service.sweep();
+  await service.sweep();
+  assert.equal(reads,1);
+  assert.equal(checks,2);
+});

@@ -15,7 +15,7 @@ const touchDistance = touches => Math.hypot(
 
 export default function AuditoriumSeatMap({
   map, selectedSeats = [], reservedSeats = new Set(), lockedSeats = new Set(), subscriberSeats = new Set(),
-  onToggle, admin = false, adminSeatStates = {},
+  onToggle, occupiedSeatEntries, admin = false, adminSeatStates = {},
 }) {
   const plan = getSeatPlan(map);
   const viewport = useRef(null);
@@ -178,7 +178,9 @@ export default function AuditoriumSeatMap({
                     selected && admin ? 'selected' : occupied ? (subscriber ? 'subscriber' : recordedStatus || 'reserved') :
                       locked ? 'locked' : selected ? 'selected' : 'available';
                   const number = accessible ? id.slice(-1) : id.slice(1);
-                  const seatLabel = 'Fila ' + label + ', posto ' + number + (accessible ? ', riservato esclusivamente a persone con disabilità' : '');
+                  const booking = admin && occupiedSeatEntries?.get(id);
+                  const name = booking && [booking.displayFirstName, booking.displayLastName].filter(Boolean).join(' ');
+                  const seatLabel = 'Fila ' + label + ', posto ' + number + (accessible ? ', riservato esclusivamente a persone con disabilità' : '') + (name ? ' · ' + name : '');
                   return (
                     <button className="diana-seat" key={id} type="button" style={{ left: x - view.x, top: y, width: plan.seatWidth, height: plan.seatHeight }}
                       data-seat-id={id} data-seat-status={status} data-accessible={accessible}

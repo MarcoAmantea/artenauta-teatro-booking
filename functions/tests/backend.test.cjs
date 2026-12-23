@@ -484,3 +484,17 @@ scenario('box office: a payment confirmation cannot change an online transaction
   assert.equal(data.amountTotal,1250);
   assert.equal(data.ticketCollectedSeats.C1,true);
 });
+
+scenario('calendar: saving or deleting a production issues a small revision in the same commit',async()=>{
+  const id=crypto.randomUUID();
+  const marker=db.doc('calendarRevisions/'+id);
+  await call('adminSaveShow',{id,data:{titolo:'Prova',data:'2099-01-01',prezzoBase:1500,locandinaUrl:'data:image/jpeg;base64,'+'a'.repeat(540000)}});
+  const first=(await marker.get()).data();
+  assert.deepEqual(Object.keys(first),['changedAt']);
+  await call('adminSaveShow',{id,data:{prezzoBase:2000}});
+  const second=(await marker.get()).data();
+  assert.ok(second.changedAt.toMillis()>=first.changedAt.toMillis());
+  await call('adminDeleteShow',{id});
+  assert.equal((await db.doc('spettacoli/'+id).get()).exists,false);
+  assert.ok((await marker.get()).data().changedAt.toMillis()>=second.changedAt.toMillis());
+});

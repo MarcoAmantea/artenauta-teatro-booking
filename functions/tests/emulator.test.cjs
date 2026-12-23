@@ -104,3 +104,41 @@ scenario('rules: staff can stream only the limited spectator view and revocation
   await member.delete();
   await assertFails(getDocs(view(staff)));
 });
+
+scenario('calendar: public reads only, attendance lists limited to admins',async()=>{
+  const {assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+  const {collection,getDocs,doc,getDoc,setDoc}=require('firebase/firestore');
+  const visitor=rulesEnv.unauthenticatedContext().firestore();
+  const admin=rulesEnv.authenticatedContext('theatre-admin',{admin:true}).firestore();
+  await assertSucceeds(getDoc(doc(visitor,'sitePublic','calendar')));
+  await assertFails(setDoc(doc(admin,'sitePublic','calendar'),{payload:'[]'}));
+  await assertFails(getDocs(collection(visitor,'attendanceRequests')));
+  await assertSucceeds(getDocs(collection(admin,'attendanceRequests')));
+});
+scenario('calendar: initial sync, price updates, no redundant writes, limits and withdrawals',async()=>{
+  const {publish}=require('../public-calendar.cjs');
+  const id=await createShow({locandinaUrl:'private-test',noteInterne:'secret',tariffeRidotte:[{label:'Studenti',priceCents:900}]});
+  const calendar=db.doc('sitePublic/calendar');
+  const find=async()=>JSON.parse((await calendar.get()).data().payload).find(row=>row.id===id);
+  await publish(db);
+  const original=await find();
+  assert.equal(original.tariffeRidotte[0].priceCents,900);
+  assert.equal(original.noteInterne,undefined);
+  assert.equal(original.locandinaUrl,undefined);
+  const first=(await calendar.get()).updateTime;
+  await publish(db,id);
+  assert.ok(first.isEqual((await calendar.get()).updateTime));
+  await db.doc('spettacoli/'+id).update({prezzoBase:1800});
+  await db.doc('showAvailability/'+id).set({onlineBookingRemaining:0});
+  await publish(db,id);
+  const changed=await find();
+  assert.equal(changed.prezzoBase,1800);
+  assert.equal(changed.limitReached,true);
+  assert.notEqual(changed.version,original.version);
+  await db.doc('spettacoli/'+id).update({attivo:false});
+  await publish(db,id);
+  assert.equal(await find(),undefined);
+  await db.doc('spettacoli/'+id).delete();
+  await publish(db,id);
+  assert.equal(await find(),undefined);
+});

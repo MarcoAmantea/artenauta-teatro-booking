@@ -47,9 +47,12 @@ function makeLifecycle({db,store,M,getStripe,applySession,FieldPath,now=Date.now
     await applySession(session);
     return {status:session.status==='complete'&&session.payment_status==='paid'?'completed':session.status==='expired'?'expired':'pending',...(session.status==='complete'&&session.payment_status==='paid'?{sessionId:session.id}:{})};
   }
+  // A warm worker can skip the cursor read until another full page is seen.
+  let knownEmptyCursor=false;
   async function sweep(){
     const checkpoint=db.collection('systemJobs').doc('checkoutExpiry');
-    const cursor=(await checkpoint.get()).data()?.cursor;
+    const previous=knownEmptyCursor?null:(await checkpoint.get()).data();
+    const cursor=previous?.cursor;
     let query=db.collection('blocchiPosti').where('status','==','pending').orderBy(FieldPath.documentId());
     if(cursor)query=query.startAfter(cursor);
     const batch=await query.limit(20).get();let unresolved=0;
@@ -58,7 +61,11 @@ function makeLifecycle({db,store,M,getStripe,applySession,FieldPath,now=Date.now
       try{const result=await reconcile(doc);if(result.status==='pending')unresolved++;}
       catch(error){unresolved++;console.error('checkout_reconciliation_failed',{lockId:doc.id,code:error.code||error.type||'unknown'});}
     }
-    await checkpoint.set({cursor:batch.size===20?batch.docs.at(-1).id:null,lastRun:now(),unresolved});
+    // An empty queue needs no heartbeat write. Persist only pagination or recovery state.
+    if(cursor || batch.size===20 || unresolved || previous?.unresolved){
+      await checkpoint.set({cursor:batch.size===20?batch.docs.at(-1).id:null,lastRun:now(),unresolved});
+    }
+    knownEmptyCursor=batch.size<20 && !unresolved;
     return {checked:batch.size,unresolved};
   }
   return {reconcile,sweep};

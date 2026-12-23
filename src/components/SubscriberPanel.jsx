@@ -49,7 +49,7 @@ function ProfileForm({member,venue,onClose,confirm,onRemove}) {
   </form>;
 }
 
-function Allocation({member,show,occupied,adminSeatStates,locked,ready,onClose,confirm}) {
+function Allocation({member,show,occupied,occupiedSeatEntries,adminSeatStates,locked,ready,onClose,confirm}) {
   const heading=useFormHeading();
   const prior=assigned(member,show),[seat,setSeat]=useState(prior?.[0]===show.id?prior[1].seat:member.preferredSeat||'');
   const own=prior?.[0]===show.id?prior[1].seat:null;
@@ -62,14 +62,14 @@ function Allocation({member,show,occupied,adminSeatStates,locked,ready,onClose,c
   }
   return <section className="ma-member-form"><h3 tabIndex={-1} ref={heading}>{label(member)}</h3><p>{show.titolo} · {when.format(showTime(show))}</p>
     {prior&&prior[0]!==show.id&&<p>Il posto {prior[1].seat} del {when.format(prior[1].dateMs)} verrà liberato solo alla conferma dello spostamento.</p>}
-    <AuditoriumSeatMap map={layout.map} admin selectedSeats={seat&&!taken(seat)?[seat]:[]} reservedSeats={occupied} adminSeatStates={adminSeatStates} lockedSeats={locked} onToggle={s=>{if(ready&&!taken(s))setSeat(s);}}/>
+    <AuditoriumSeatMap occupiedSeatEntries={occupiedSeatEntries} map={layout.map} admin selectedSeats={seat&&!taken(seat)?[seat]:[]} reservedSeats={occupied} adminSeatStates={adminSeatStates} lockedSeats={locked} onToggle={s=>{if(ready&&!taken(s))setSeat(s);}}/>
     <p>{seat?(taken(seat)?'Il posto '+seat+' è indisponibile. Scegli una poltrona libera.':'Posto scelto: '+seat):'Tocca una poltrona libera.'}</p>
     <div className="ma-member-actions"><button disabled={!ready||!member.active||!seat||taken(seat)||seat===own} onClick={()=>save(false)}>{prior?'Conferma spostamento':'Conferma posto'}</button>
     {own&&<button disabled={!ready} onClick={()=>save(true)}>Libera posto {own}</button>}<button onClick={onClose}>Chiudi</button></div>
   </section>;
 }
 
-export default function SubscriberPanel({show,shows,occupied,subscriberSeats,adminSeatStates,locked,ready}){
+export default function SubscriberPanel({show,shows,occupied,occupiedSeatEntries,subscriberSeats,adminSeatStates,locked,ready}){
   const [members,setMembers]=useState([]),[loaded,setLoaded]=useState(false),[error,setError]=useState('');
   const [query,setQuery]=useState(''),[editor,setEditor]=useState(null),[activeId,setActiveId]=useState(''), [modal,setModal]=useState(null);
   useEffect(()=>watchRows('subscribers',rows=>{setMembers(rows.sort((a,b)=>label(a).localeCompare(label(b),'it')));setLoaded(true);setError('');},()=>{setError('Elenco non disponibile. Verifica la connessione.');setLoaded(false);}),[]);
@@ -119,7 +119,7 @@ export default function SubscriberPanel({show,shows,occupied,subscriberSeats,adm
     {error&&<p role="alert">{error}</p>}
     {show?<><h3>{show.titolo}</h3><p>{when.format(showTime(show))} · {subscriberSeats.size} posti abbonati su questa data</p></>:<p>Seleziona uno spettacolo per assegnare i posti.</p>}
     {eligible.length>0&&<button disabled={!ready||!loaded} onClick={assignUsual}>Assegna posti abituali ({eligible.length})</button>}
-    {member&&show&&<Allocation key={show.id+member.id} member={member} show={show} occupied={occupied} locked={locked} adminSeatStates={adminSeatStates} ready={ready&&loaded} onClose={close} confirm={confirm}/>}
+    {member&&show&&<Allocation occupiedSeatEntries={occupiedSeatEntries} key={show.id+member.id} member={member} show={show} occupied={occupied} locked={locked} adminSeatStates={adminSeatStates} ready={ready&&loaded} onClose={close} confirm={confirm}/>}
     <label>Cerca abbonato<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cognome o nome"/></label>
     {!loaded&&!error&&<p>Caricamento abbonati…</p>}{loaded&&!visible.length&&<p>{members.length?'Nessun abbonato trovato.':'Aggiungi il primo abbonato del teatro.'}</p>}
     <ul>{visible.map(m=>{const a=show&&assigned(m,show);return <li key={m.id}><div><strong>{label(m)}</strong><p>{!m.active?'Sospeso · ':''}{a?<><Star size={14}/> Posto {a[1].seat} · {when.format(a[1].dateMs)}</>:m.preferredSeat?'Posto abituale '+m.preferredSeat:'Senza posto abituale'}</p></div><div className="ma-member-actions"><button disabled={!show||!ready||(!m.active&&!a)} onClick={()=>{setEditor(null);setActiveId(m.id);}}>{a?(a[0]===show.id?'Gestisci posto':'Sposta su questa replica'):'Assegna posto'}</button><button onClick={()=>{setActiveId('');setEditor(m);}}>Gestisci scheda</button></div></li>;})}</ul>

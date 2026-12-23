@@ -24,7 +24,7 @@ export function watchRows(table, callback, onError=console.error, {id,ids,showId
   const start=()=>{
     if(closed || subscriptions.length || document.hidden) return;
     if(!db) { if(import.meta.env.DEV) callback(demoRows(table,{id,ids})); else onError(new Error('Firebase non configurato')); return; }
-    if(table==='prenotazioni' && !showId || ids && !ids.length) {callback([]);return;}
+    if(['prenotazioni','attendanceRequests'].includes(table) && !showId || ids && !ids.length) {callback([]);return;}
     const refs=[];
     if(id) refs.push(doc(db,table,id));
     else if(ids) for(let i=0;i<ids.length;i+=30) refs.push(query(collection(db,table),where(documentId(),'in',ids.slice(i,i+30))));

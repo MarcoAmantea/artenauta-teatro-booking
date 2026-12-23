@@ -15,7 +15,6 @@ import {
 import { watchRows } from "../lib/backend";
 import {
   showTime as time,
-  monthKey,
   titleKey,
   programmeGroups,
 } from "../lib/programme.mjs";
@@ -121,45 +120,44 @@ export default function HomePage() {
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
   }, []);
-  useEffect(
-    () =>
-      watchRows(
-        "spettacoli",
-        (rows) => {
-          setShows(
-            rows
-              .filter(
-                (s) => s.attivo !== false && Number.isFinite(time(s.data)),
-              )
-              .sort((a, b) => time(a.data) - time(b.data)),
-          );
-          setLoading(false);
-          setError(false);
-        },
-        () => {
-          setLoading(false);
-          setError(true);
-        },
-      ),
-    [],
-  );
-  const ids = useMemo(
-    () =>
-      shows
-        .filter((s) => monthKey(time(s.data)) >= monthKey(now))
-        .map((s) => s.id)
-        .sort(),
-    [shows, monthKey(now)],
-  );
   useEffect(() => {
-    if (!ids.length) return;
-    return watchRows(
-      "showAvailability",
-      (rows) => setAvailability(Object.fromEntries(rows.map((r) => [r.id, r]))),
-      () => {},
-      { ids },
-    );
-  }, [ids]);
+    let stopShows, stopAvailability, selection;
+    function observeShows(ids) {
+      const key = ids ? ids.join('/') : '*';
+      if (selection === key) return;
+      selection = key;
+      stopShows?.();
+      stopShows = watchRows('spettacoli', rows => {
+        const active = rows.filter(s => s.attivo !== false && Number.isFinite(time(s.data)))
+          .sort((a,b) => time(a.data) - time(b.data));
+        setShows(active);
+        setLoading(false);
+        setError(false);
+        if (!ids) {
+          // Original availability stream during initial rollout or calendar overflow.
+          stopAvailability?.();
+          stopAvailability = watchRows('showAvailability', states => {
+            setAvailability(Object.fromEntries(states.map(row => [row.id, row])));
+          }, () => {}, {ids:active.filter(s => time(s.data) >= Date.now()).map(s => s.id)});
+        }
+      }, () => { setLoading(false); setError(true); }, {ids});
+    }
+    const fallback = () => observeShows();
+    const stopCalendar = watchRows('sitePublic', rows => {
+      let dates;
+      try { dates = JSON.parse(rows[0]?.payload || 'null'); } catch { return fallback(); }
+      if (!Array.isArray(dates)) return fallback();
+      stopAvailability?.();
+      stopAvailability = undefined;
+      // Retain earlier replicas of current productions for shared posters and cast.
+      const now = Date.now();
+      const titles = new Set(dates.filter(s => time(s.data) >= now).map(titleKey));
+      const related = dates.filter(s => titles.has(titleKey(s)));
+      setAvailability(Object.fromEntries(related.map(s => [s.id,{onlineBookingClosed:s.limitReached}])));
+      observeShows(related.map(s => s.id).sort());
+    }, fallback, {id:'calendar'});
+    return () => { stopCalendar(); stopShows?.(); stopAvailability?.(); };
+  }, []);
   useEffect(() => {
     if (params.get("cerca")) searchRef.current?.focus();
   }, [params]);

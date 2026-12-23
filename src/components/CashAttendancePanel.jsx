@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Phone } from 'lucide-react';
-import { invoke } from '../lib/backend';
+import { invoke, watchRows } from '../lib/backend';
 import { showTime } from '../lib/programme.mjs';
 import './cash-attendance.css';
 
@@ -29,17 +29,29 @@ export default function CashAttendancePanel({show,bookings}) {
   const targets=audience.filter(b=>validEmail(b)&&!waitForResponse(byId.get(b.id)));
   const missing=audience.filter(b=>!validEmail(b)).length;
   const scheduled=requests.filter(r=>inProgress(r.status)).length;
-  const refresh=useCallback(async()=>{
-    try{setRequests(await invoke('adminListAttendanceRequests',{showId:show.id}));}
-    catch(error){setMessage(error.message||'Impossibile aggiornare le conferme.');}
-    finally{setLoading(false);}
-  },[show.id]);
-  useEffect(()=>{refresh();},[refresh]);
+  const [revision,setRevision]=useState(0);
+  const refresh=()=>setRevision(value=>value+1);
   useEffect(()=>{
-    if(!scheduled)return;
-    const timer=setInterval(refresh,10000);
-    return()=>clearInterval(timer);
-  },[refresh,scheduled]);
+    let active=true;
+    setLoading(true);
+    setRequests([]);
+    // Only the active show, only while this panel is open. Keep the callable
+    // available for older installations during a rolling release.
+    const stop=watchRows('attendanceRequests',rows=>{
+      if(!active)return;
+      setRequests(rows.map(({id,status,respondByMs,expiresAtMs,sentAtMs})=>({
+        id,status,sentAtMs,deadline:respondByMs??expiresAtMs??(Number.isFinite(sentAtMs)?sentAtMs+86400000:null)
+      })));
+      setLoading(false);
+    },async()=>{
+      try{
+        const rows=await invoke('adminListAttendanceRequests',{showId:show.id});
+        if(active)setRequests(rows);
+      }catch(error){if(active)setMessage(error.message||'Impossibile aggiornare le conferme.');}
+      finally{if(active)setLoading(false);}
+    },{showId:show.id});
+    return()=>{active=false;stop();};
+  },[show.id,revision]);
   useEffect(()=>{
     const timer=setInterval(()=>setNow(Date.now()),15000);
     return()=>clearInterval(timer);
@@ -51,7 +63,6 @@ export default function CashAttendancePanel({show,bookings}) {
       const {queued}=await invoke('adminQueueCashAttendance',{showId:show.id,scope});
       setReview(false);
       setMessage(queued ? (queued===1 ? '1 richiesta in coda.' : queued + ' richieste in coda.') + ' Il sistema le invia anche se cambi pagina.' : 'Nessuna nuova richiesta da inviare.');
-      await refresh();
     }catch(error){setMessage(error.message||'Impossibile programmare l’invio. Riprova.');}
     finally{setBusy(false);}
   }

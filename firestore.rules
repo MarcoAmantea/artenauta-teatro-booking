@@ -57,7 +57,9 @@ service cloud.firestore {
     }
     match /prenotazioni/{id} { allow read: if isAdmin(); allow write: if false; }
     match /subscribers/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /attendanceRequests/{id} { allow list: if isAdmin(); allow get, write: if false; }
     match /bookingCancellations/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /sitePublic/calendar { allow get: if true; allow write: if false; }
     match /sitePublic/rassegna { allow read: if true; allow write: if false; }
     // Booking writes pass through authenticated, validated transactional functions.
     match /{document=**} { allow read, write: if false; }
