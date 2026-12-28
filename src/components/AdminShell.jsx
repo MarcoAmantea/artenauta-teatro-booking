@@ -9,7 +9,7 @@ const descriptions = {
   subscribers:'Gestisci le schede e assegna i posti per ogni replica.',
   settings:'Aggiorna la locandina della rassegna e i destinatari delle notifiche.',
   database:'Tutti gli spettatori, in un unico PDF aggiornato al download.',
-  archive:'Consulta gli incassi e scarica i documenti delle date passate.',
+  archive:'Controlla incassi e ritiri, scarica i PDF o completa le registrazioni delle date passate.',
   documents:'Scarica elenco spettatori e piantina in PDF.',
   overview:'Scegli uno spettacolo e controlla posti, prenotazioni e incassi.',
   map:'Scegli i posti, compila i dati e conferma la prenotazione.',

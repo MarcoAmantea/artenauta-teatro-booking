@@ -6,7 +6,9 @@ import SpectatorDatabase from '../components/SpectatorDatabase';
 import {paidAmountsBySeat, summarizePayments} from '../lib/showReceipts.mjs';
 import {useCancellationLedger} from '../lib/useCancellationLedger';
 import {compareSeatEntries, showTime} from '../lib/spectatorDocuments';
-import {useUpcomingShows} from '../lib/useUpcomingShows';
+import {needsPaymentCheck} from '../lib/adminCalendar';
+import './archive.css';
+import {useAdminCalendar} from '../lib/useUpcomingShows';
 import SimpleEventTimeline from '../components/SimpleEventTimeline';
 import AdminSaveModal from '../components/AdminSaveModal';
 import {isAuditorium} from '../lib/venues.mjs';
@@ -120,19 +122,8 @@ function saveLocalSnapshots(data) {
 }
 
 function formatDateTime(value) {
-  if (!value) return "Data non disponibile";
-
-  if (value?.seconds) {
-    return new Date(value.seconds * 1000).toLocaleString("it-IT");
-  }
-
-  if (value?.toDate) {
-    return value.toDate().toLocaleString("it-IT");
-  }
-
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Data non disponibile";
-  return date.toLocaleString("it-IT");
+  const ms=showTime({data:value});
+  return Number.isFinite(ms) ? new Date(ms).toLocaleString('it-IT',{timeZone:'Europe/Rome'}) : 'Data non disponibile';
 }
 
 function formatShowSchedule(value) {
@@ -147,12 +138,13 @@ function formatShowSchedule(value) {
   if (Number.isNaN(date.getTime())) return "Data non disponibile";
 
   const dayLabel = new Intl.DateTimeFormat("it-IT", {
-    weekday: "long",
+    timeZone: "Europe/Rome", year: "numeric", weekday: "long",
     day: "numeric",
     month: "long",
   }).format(date);
 
   const timeLabel = new Intl.DateTimeFormat("it-IT", {
+    timeZone: "Europe/Rome",
     hour: "2-digit",
     minute: "2-digit",
   })
@@ -490,6 +482,7 @@ export default function AdminPage() {
   const [currentId, setCurrentId] = useState("");
   const [archiveId, setArchiveId] = useState("");
   const [bookingsLoadedFor, setBookingsLoadedFor] = useState(null);
+  const [archiveView,setArchiveView]=useState('summary');
   const inArchive = activeTab === 'archive';
   const selectedShowId = inArchive ? archiveId : currentId;
   const setSelectedShowId = inArchive ? setArchiveId : setCurrentId;
@@ -597,29 +590,44 @@ export default function AdminPage() {
     setSeatBookingModal(null);
     setRemoveBookingModal(null);
 
-    setForm((prev) => ({ ...prev, seats: "" }));
+    setForm(EMPTY_BOOKING_FORM);
     setSeatTariffs({});
+    setSearch('');
+    setPaymentFilter('all');
   }, [selectedShowId]);
-  const futureShows = useUpcomingShows(visibleShows);
-  const pastShows = useMemo(() => {
-    const upcoming = new Set(futureShows.map(show => show.id));
-    return visibleShows.filter(show => Number.isFinite(showTime(show)) && !upcoming.has(show.id))
-      .sort((a, b) => showTime(b) - showTime(a));
-  }, [visibleShows, futureShows]);
-  const selectableShows = inArchive ? pastShows : futureShows;
-  const selectedShow = selectableShows.find(show => show.id === selectedShowId) || null;
-  const initialShowChosen = useRef(false);
-  useEffect(() => {
-    if (!dataLoaded.shows) return;
-    if (inArchive) {
-      if (!selectedShow) setArchiveId(pastShows[0]?.id || "");
-    } else if (!initialShowChosen.current && futureShows.length) {
-      initialShowChosen.current = true;
-      setCurrentId(futureShows[0].id);
-    } else if (currentId && !selectedShow) setCurrentId("");
-  }, [dataLoaded.shows, inArchive, selectedShow, pastShows, futureShows, currentId]);
+  const {current:futureShows,archive:pastShows,now}=useAdminCalendar(visibleShows);
+  const selectableShows=inArchive ? pastShows : futureShows;
+  const selectedShow=selectableShows.find(show=>show.id===selectedShowId) || null;
+  const started=!!selectedShow && showTime(selectedShow)<=now;
+  function openArchiveView(view,filter='all'){
+    setArchiveView(view);
+    setPaymentFilter(filter);
+    setSearch('');
+    setMessage('');
+    setBlockMode(false);
+  }
+  function navigate(tab){
+    if(tab==='archive'||inArchive)openArchiveView('summary');
+    setActiveTab(tab);
+  }
+  useEffect(()=>{
+    if(!dataLoaded.shows || selectedShow) return;
+    if(inArchive) {
+      setArchiveId(pastShows[0]?.id||'');
+      return;
+    }
+    // Never silently redirect a sale in progress to the next performance.
+    if(currentId && pastShows.some(show=>show.id===currentId) && ['map','bookings','overview','documents','payments','attendance','sms','subscribers'].includes(activeTab)){
+      setArchiveId(currentId);
+      setArchiveView(['bookings','map'].includes(activeTab)?activeTab:'summary');
+      setActiveTab('archive');
+      setCurrentId('');
+      return;
+    }
+    setCurrentId(futureShows[0]?.id||'');
+  },[activeTab,currentId,dataLoaded.shows,futureShows,inArchive,pastShows,selectedShow]);
 
-async function handleSaveOnlineLimit() {
+  async function handleSaveOnlineLimit() {
   if (!selectedShow) {
     setMessage("Seleziona prima uno spettacolo.");
     return;
@@ -836,10 +844,13 @@ async function handleSaveOnlineLimit() {
 
   const paidCount = paidTicketsCount;
 
+  const unpaidPickups=useMemo(()=>seatEntries.filter(needsPaymentCheck),[seatEntries]);
   const filteredBookings = useMemo(() => {
     let result = [...seatEntries];
 
-    if (paymentFilter === 'reduced') {
+    if (paymentFilter === 'review') {
+      result=result.filter(needsPaymentCheck);
+    } else if (paymentFilter === 'reduced') {
       result = result.filter(({booking,seat}) => Boolean(reducedSeatPrice(booking,seat)));
     } else if (paymentFilter !== "all") {
       result = result.filter(({ booking }) => spectatorCategory(booking) === paymentFilter);
@@ -955,7 +966,11 @@ const paymentsCollectionLabel = useMemo(() => {
     if (lockedSeatSet.has(seatId)) { setMessage(`Il posto ${seatId} è temporaneamente in acquisto. Attendi che venga liberato.`); return; }
     const booking = occupiedSeatEntries.get(seatId);
 
-    if (booking?.subscriberId) { setActiveTab("subscribers"); return; }
+    if (booking?.subscriberId) {
+      if(inArchive){openArchiveView('bookings','subscriber');setSearch(seatId);}
+      else setActiveTab('subscribers');
+      return;
+    }
     if (booking) {
       setMessage("");
       setSeatBookingModal({ ...booking, selectedSeat: seatId });
@@ -1034,7 +1049,7 @@ const paymentsCollectionLabel = useMemo(() => {
         lastName: form.lastName,
         nome: form.firstName,
         cognome: form.lastName,
-        email: form.email,
+        email: inArchive ? "" : form.email,
         phone: form.phone,
         telefono: form.phone,
         accredito: !!form.accredito,
@@ -1048,7 +1063,7 @@ const paymentsCollectionLabel = useMemo(() => {
       resetForm();
       setMessage("Spettatore aggiunto correttamente.");
       setSaveFeedback({phase:"success",title:"Spettatore aggiunto!",detail:"Posti "+seats.join(", ")});
-      setActiveTab("map");
+      if (!inArchive) setActiveTab("map");
     } catch (error) {
       console.error(error);
       setMessage("Errore durante il salvataggio.");
@@ -1317,11 +1332,11 @@ const paymentsCollectionLabel = useMemo(() => {
     docPdf.save(`piantina-${slugify(title)}.pdf`);
   }
 
-  const showClosed = !!selectedShow?.prenotazioniChiuse || !!snapshotSpettacolo?.chiuso;
+  const showClosed = started || selectedShow?.attivo === false || !!selectedShow?.prenotazioniChiuse || !!snapshotSpettacolo?.chiuso;
 
   return (
     <AdminLoginGate>
-      <AdminShell venue={venue} activeTab={activeTab} onNavigate={setActiveTab} logout={logout} connection={connection} notifications={notifications}>
+      <AdminShell venue={venue} activeTab={activeTab} onNavigate={navigate} logout={logout} connection={connection} notifications={notifications}>
         {saveFeedback&&<AdminSaveModal state={saveFeedback} onClose={()=>setSaveFeedback(null)}/>}
         <button type="button" hidden={activeTab !== 'payments'} className="sa-primary sa-reconcile" disabled={reconciling} onClick={reconcilePayments}>
           {reconciling ? 'Verifica in corso…' : 'Verifica pagamenti in sospeso'}
@@ -1337,7 +1352,8 @@ const paymentsCollectionLabel = useMemo(() => {
             <select
               aria-label={inArchive ? "Spettacoli passati" : "Spettacolo e data da gestire"}
               value={selectedShowId}
-              onChange={(e) => setSelectedShowId(e.target.value)}
+              disabled={saving || !selectableShows.length}
+              onChange={(e) => {if(inArchive) openArchiveView('summary');setSelectedShowId(e.target.value);}}
               className="mt-2 w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm font-bold text-neutral-950 outline-none focus:border-red-500"
             >
               <option value="" disabled={inArchive} className="bg-white text-neutral-500">
@@ -1350,7 +1366,7 @@ const paymentsCollectionLabel = useMemo(() => {
 ))}
             </select>
 
-            {selectedShow && <p className="sa-current-show"><strong>{selectedShow.titolo}</strong><span>{formatDateTime(selectedShow.data)}</span>{inArchive ? <span>Concluso</span> : <span className={showClosed?'is-closed':'is-open'}>{showClosed?'Prenotazioni online chiuse':'Prenotazioni online aperte'}</span>}</p>}
+            {selectedShow && <p className="sa-current-show"><strong>{selectedShow.titolo}</strong><span>{formatDateTime(selectedShow.data)}</span>{inArchive ? <span>Concluso</span> : <span className={showClosed?'is-closed':'is-open'}>{showClosed?'Prenotazioni online chiuse':'Prenotazioni online aperte'}</span>}{started && !inArchive && <span>Botteghino attivo fino a mezzanotte, poi in Archivio</span>}</p>}
 
           </div>
         </section>
@@ -1359,12 +1375,26 @@ const paymentsCollectionLabel = useMemo(() => {
       </div>
       {selectedShow && cancellationError && <p role="alert">{cancellationError}</p>}
       {inArchive && dataLoaded.shows && !pastShows.length && <p className="sa-panel">Nessuno spettacolo in archivio.</p>}
-      {inArchive && selectedShow && <section className="sa-panel">
+      {!inArchive && !futureShows.length && pastShows.length>0 && ['map','bookings','overview','documents'].includes(activeTab) &&
+        <button className="sa-text-button" onClick={()=>navigate('archive')}>Apri l’archivio delle date passate →</button>}
+      {inArchive && selectedShow && <section className="sa-panel ar-archive">
+        <nav aria-label="Gestione serata in archivio">
+          {[['summary','Incassi e PDF'],['bookings','Gestisci spettatori'],['map','Aggiungi spettatore']].map(([key,label])=>
+            <button type="button" key={key} aria-pressed={archiveView===key} disabled={saving || (key==='map'&&!hasOfficialSeatMap(selectedShow))}
+              onClick={()=>openArchiveView(key)}>{label}</button>)}
+        </nav>
+        {archiveView!=='summary' && <p role="status">Stai modificando una data passata. Le vendite online restano chiuse.{archiveView==='map' && ' Le registrazioni in archivio non inviano email.'}</p>}
+        {bookingsLoadedFor!==selectedShowId && archiveView!=='summary' && <p role="status">{connection==='error'?'Dati non disponibili. Verifica la connessione.':'Caricamento posti…'}</p>}
+        {archiveView==='summary' && <>
         <h2>Incassi · {selectedShow.titolo}</h2>
         {receiptsReady ? <>
           <RevenueBreakdown summary={paymentSummary} showTotal />
+          <p>Posti registrati <strong>{paymentSummary.totalSeats}</strong> · Pagati <strong>{paymentSummary.paidSeats}</strong> · Ritiri <strong>{seatEntries.filter(({booking,seat})=>booking.ticketCollectedSeats?.[seat]===true).length}</strong></p>
+          <TicketBreakdown summary={paymentSummary} />
+          {unpaidPickups.length>0 && <button className="ar-review" type="button" onClick={()=>openArchiveView('bookings','review')}>Controlla i ritiri senza pagamento registrato ({unpaidPickups.length}) →</button>}
           {retainedRevenue > 0 && <p>Di cui {retainedRevenue.toFixed(2).replace('.', ',')} € trattenuti per disdette.</p>}
         </> : <p role="status">{cancellationError || connection === 'error' ? 'Incassi non disponibili.' : 'Caricamento incassi…'}</p>}
+        </>}
       </section>}
       {['payments','overview'].includes(activeTab)&&retainedRevenue>0&&<section className="sa-panel"><h2>Disdette già pagate</h2><p>{retainedRevenue.toFixed(2)} € di incassi conservati nello storico. I posti sono stati liberati; non è stato emesso un rimborso automatico.</p>{cancellations.filter(c=>c.retainedAmountTotal>0).map(c=><p key={c.id}>{[c.booking?.firstName||c.booking?.nome,c.booking?.lastName||c.booking?.cognome].filter(Boolean).join(' ')} · Posti {c.booking?.seats?.join(', ')} · {(c.retainedAmountTotal/100).toFixed(2)} €</p>)}</section>}
       {selectedShow && !hasOfficialSeatMap(selectedShow) && ['map','bookings','overview','documents','subscribers'].includes(activeTab) && <p className="sa-panel">Per assegnare nuovi posti a questa data, attiva la piantina ufficiale in Spettacoli. Le prenotazioni già registrate sono consultabili in Spettatori.</p>}
@@ -1372,13 +1402,13 @@ const paymentsCollectionLabel = useMemo(() => {
       {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
       {activeTab === 'settings' && <><SiteSettingsPanel /><BoxOfficeAccess /></>}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
-          {(activeTab === 'documents' || inArchive) && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
+          {(activeTab === 'documents' || (inArchive && archiveView==='summary')) && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
 {activeTab === 'events' && <><SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);setActiveTab('map');}}/>{selectedShow&&<section className="sa-panel sa-online-policy"><h2>Vendite online · {selectedShow.titolo}</h2><div className="mt-4 flex items-start justify-between gap-3">
                   
 
                   <button
                     type="button"
-                    onClick={handleToggleShowBookings}
+                    disabled={started || selectedShow.attivo===false} onClick={handleToggleShowBookings}
                     className={`inline-flex shrink-0 items-center gap-2 rounded-2xl px-3 py-2 text-[11px] font-black uppercase tracking-[0.12em] ${
                       showClosed
                         ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
@@ -1386,7 +1416,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     }`}
                   >
                     {showClosed ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                    {showClosed ? "Riapri prenotazioni online" : "Chiudi prenotazioni online"}
+                    {started ? "Spettacolo iniziato · online chiuso" : showClosed ? "Riapri prenotazioni online" : "Chiudi prenotazioni online"}
                   </button>
                 </div>
 
@@ -1436,7 +1466,7 @@ const paymentsCollectionLabel = useMemo(() => {
     ) : null}
 
        
-        {activeTab === "map" ? (
+        {(activeTab === "map" || (inArchive && bookingsLoadedFor===selectedShowId && archiveView==="map")) ? (
       <section className="sa-booking-panel mx-auto max-w-7xl rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm md:p-5">
             <div className={`sa-booking-layout${isAuditorium(selectedShow) ? " sa-booking-layout-auditorium" : ""}`}>
               <div className="space-y-3">
@@ -1513,13 +1543,13 @@ const paymentsCollectionLabel = useMemo(() => {
                       placeholder="Telefono"
                       className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
                     /></label>
-                    <label className="sa-field"><span>Email</span><input aria-label="Email" type="email"
+                    {!inArchive && <label className="sa-field"><span>Email</span><input aria-label="Email" type="email"
                       name="email"
                       value={form.email}
                       onChange={setFormValue}
                       placeholder="Email"
                       className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
-                    /></label>
+                    /></label>}
                   </div>
 
                   <label className="sa-field"><span>Posti selezionati</span><input aria-label="Posti selezionati"
@@ -1595,7 +1625,7 @@ const paymentsCollectionLabel = useMemo(() => {
                       className="inline-flex items-center justify-center gap-2 rounded-2xl bg-red-600 px-4 py-3 text-sm font-black text-black disabled:opacity-50"
                     >
                       <UserPlus2 className="h-4 w-4" />
-                      {saving ? "Salvataggio..." : "Conferma prenotazione"}
+                      {saving ? "Salvataggio..." : inArchive ? "Registra in archivio" : "Conferma prenotazione"}
                     </button>
 
                     <button
@@ -1613,7 +1643,7 @@ const paymentsCollectionLabel = useMemo(() => {
           </section>
         ) : null}
 
-        {activeTab === "bookings" ? (
+        {(activeTab === "bookings" || (inArchive && bookingsLoadedFor===selectedShowId && archiveView==="bookings")) ? (
       <section className="spectator-list mx-auto max-w-5xl rounded-[26px] border border-neutral-200 bg-white p-4 shadow-sm  md:p-5">
             <div className="flex flex-col gap-3">
               <div className="flex items-start justify-between gap-3">
@@ -1621,7 +1651,7 @@ const paymentsCollectionLabel = useMemo(() => {
                   <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
                     Elenco prenotazioni
                   </div>
-                  <button type="button" className="sa-text-button" onClick={()=>setActiveTab("attendance")}>Richiedi conferme di presenza</button>
+                  {!started && <button type="button" className="sa-text-button" onClick={()=>setActiveTab("attendance")}>Richiedi conferme di presenza</button>}
                   
                 </div>
                 <div className="rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-700">
@@ -1643,6 +1673,8 @@ const paymentsCollectionLabel = useMemo(() => {
                 </label>
 
                 <div className="flex flex-wrap gap-2">
+                  {(unpaidPickups.length>0 || paymentFilter==='review') &&
+                    <ChipButton active={paymentFilter==='review'} onClick={()=>setPaymentFilter('review')}>Ritirati non pagati ({unpaidPickups.length})</ChipButton>}
                   <ChipButton active={paymentFilter === "all"} onClick={() => setPaymentFilter("all")}>
                     Tutti
                   </ChipButton>
@@ -1699,7 +1731,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     <ReductionCheck booking={booking} seat={seat} onSaved={applyReductionVerification} />
                     <div className="sa-spectator-actions">
                       {booking.subscriberId ? (
-                        <button type="button" onClick={() => setActiveTab("subscribers")}>Gestisci abbonato</button>
+                        !inArchive && <button type="button" onClick={() => setActiveTab("subscribers")}>Gestisci abbonato</button>
                       ) : (
                         <>
                           <button type="button" onClick={() => setSeatBookingModal({ ...booking, selectedSeat: seat })}>

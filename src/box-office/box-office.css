@@ -260,6 +260,16 @@ p.bo-empty { margin: 0; }
 }
 
 .bo-event-date { display: none; }
+.bo-event-date.is-archive {
+  display: block;
+  margin: 0;
+  padding: .6rem .8rem;
+  color: #ffe2af;
+  background: #ffb45612;
+  border-left: 3px solid #ffc571;
+  font-size: .9rem;
+  font-weight: 700;
+}
 @media (max-width: 600px) {
   .bo-event-date { display: block; margin: 0; color: var(--bo-muted); font-size: .82rem; }
 }

@@ -325,3 +325,8 @@
 }
 .ar-online-totals dd { margin:0; text-align:right; font-variant-numeric:tabular-nums; }
 .ar-online-totals > div:last-child { padding-top:8px; border-top:1px solid #66525a; font-size:1rem; font-weight:800; }
+
+.ar-footer-bottom {flex-wrap:wrap; gap:8px 18px}
+.cinematic-public .booking-page .ar-checkout-info {font-size:14px; line-height:1.55; color:inherit; margin:16px 0}
+.ar-checkout-info a,.ar-footer-bottom a {text-decoration:underline; text-underline-offset:3px; font-weight:650}
+@media(max-width:540px){.ar-footer-bottom {justify-content:center;text-align:center}.ar-footer-bottom>span{width:100%}}

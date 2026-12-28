@@ -6,6 +6,7 @@ import AuditoriumSeatMap from '../components/AuditoriumSeatMap';
 import BookingDrawer, { officeSeatLabel } from './BookingDrawer';
 import { getSeatMapForShow, hasOfficialSeatMap } from '../lib/seatMaps';
 import { callOffice, office, watchOfficeData } from './backend';
+import { useAdminCalendar } from '../lib/useUpcomingShows';
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const clock = new Intl.DateTimeFormat('it-IT', {
@@ -135,8 +136,14 @@ function Dashboard() {
     error: () => setProblem('Programmazione non disponibile. Ricarica l’app per riprovare.'),
   }), []);
 
-  const latest = dates?.find(show => time(show.data) >= Date.now() - 3 * 60 * 60 * 1000) || dates?.at(-1);
-  const event = dates?.find(show => show.id === selected) || latest;
+  const {current, archive} = useAdminCalendar(dates ?? []);
+  // Keep the desk on the same performance across midnight and live updates.
+  const event = dates?.find(show => show.id === selected) || current[0] || archive[0];
+  const eventId = event?.id;
+  useEffect(() => {
+    if (eventId && selected !== eventId) setSelected(eventId);
+  }, [eventId, selected]);
+  const archived = archive.some(show => show.id === eventId);
   return <>
     <header className="bo-top"><div className="bo-top-inner">
       <div className="bo-brand"><img src="/botteghino-icon-192.png" alt="" /><div><span>Teatro Comunale Diana</span><strong>Botteghino</strong></div></div>
@@ -153,11 +160,14 @@ function Dashboard() {
         <div className="bo-select">
           <select id="bo-event" value={event?.id || ''} disabled={!dates?.length} onChange={event => setSelected(event.target.value)}>
             {!dates?.length && <option value="">{dates ? 'Nessuno spettacolo' : 'Caricamento…'}</option>}
-            {dates?.map(show => <option key={show.id} value={show.id}>{show.titolo} · {clock.format(time(show.data))}</option>)}
+            {[['In programma',current], ['Archivio',archive]].map(([label,shows]) => shows.length > 0 &&
+              <optgroup key={label} label={label}>
+                {shows.map(show => <option key={show.id} value={show.id}>{show.titolo} · {clock.format(time(show.data))}</option>)}
+              </optgroup> )}
           </select>
           <ChevronDown size={18} aria-hidden="true" />
         </div>
-        {event && <p className="bo-event-date">{clock.format(time(event.data))}</p>}
+        {event && <p className={archived ? 'bo-event-date is-archive' : 'bo-event-date'}>{archived && 'Archivio · '}{clock.format(time(event.data))}</p>}
       </div>
       {problem && <p className="bo-error" role="alert">{problem}</p>}
       {!problem && !connection && !dates && <p className="bo-empty" role="status">Connessione alla programmazione…</p>}

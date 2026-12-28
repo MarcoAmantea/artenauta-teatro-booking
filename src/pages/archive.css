@@ -1,0 +1,12 @@
+.sa-admin .ar-archive {display:grid; gap:16px; overflow-wrap:anywhere; margin:16px 0}
+.ar-archive nav {display:flex; gap:8px; flex-wrap:wrap}
+.sa-admin .ar-archive nav button,.sa-admin .ar-archive .ar-review {
+  min-height:46px; padding:10px 16px; border-radius:12px; background:#ffffff08;
+  color:#fff; border:1px solid #ffffff36; font-size:15px; font-weight:700; cursor:pointer;
+}
+.sa-admin .ar-archive nav button:is([aria-pressed=true],:hover){background:#881628; border-color:#ef818a}
+.sa-admin .ar-archive nav button:disabled{opacity:.55;cursor:default}
+.sa-admin .ar-archive .ar-review{background:#402715;color:#ffdfa1;border-color:#dcaa65;text-align:left}
+.sa-admin .ar-archive p {font-size:16px;line-height:1.55;color:#ddd;margin:0}
+.sa-admin .ar-archive .sa-ticket-counts {margin:0}
+@media(max-width:670px){.ar-archive nav button{flex:1 1 100%}}

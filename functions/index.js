@@ -205,7 +205,7 @@ function changeSeatPayment(ctx,bookingRef,booking,seat,nextStatus,accredito,spli
     pagato: online || nextStatus === 'manual_paid',
     paymentMethod,
     metodoPagamento: accredito ? 'Accredito' : online ? 'Online' : 'Cassa',
-    ticketCollectedSeats: retainCollection ? {[seat]:ticketCollected} : {},
+    ticketCollectedSeats: retainCollection ? {[seat]:ticketCollected} : (booking.ticketCollectedSeats?.[seat] ? {[seat]:true} : {}),
   };
 
   if (booking.seats.length === 1) {

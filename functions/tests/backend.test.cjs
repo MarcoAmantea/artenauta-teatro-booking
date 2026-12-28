@@ -498,3 +498,24 @@ scenario('calendar: saving or deleting a production issues a small revision in t
   assert.equal((await db.doc('spettacoli/'+id).get()).exists,false);
   assert.ok((await marker.get()).data().changedAt.toMillis()>=second.changedAt.toMillis());
 });
+
+scenario('Diana after start: only staff can add, splitting a payment preserves pickup and seat price',async()=>{
+  process.env.CHECKOUT_SUCCESS_URL='http://localhost/success';
+  process.env.CHECKOUT_CANCEL_URL='http://localhost/cancel';
+  const showId=crypto.randomUUID(),id=crypto.randomUUID();
+  await call('adminSaveShow',{id:showId,data:{titolo:'Diana',data:'2020-12-26T19:00:00Z',prezzoBase:1500}});
+  const data={showId,seats:['B1','B3'],status:'manual_unpaid'};
+  const input={showId,seats:data.seats,requestId:crypto.randomUUID(),customer:{firstName:'Test',lastName:'Fixture',email:'test@example.com',phone:'000'}};
+  for(const name of ['createCashReservation','createCheckoutSession'])await assert.rejects(call(name,input,false),/chiuse/);
+  await assert.rejects(call('adminAddBooking',{id,data},false),{code:'permission-denied'});
+  await call('adminAddBooking',{id,data});
+  await call('adminSetTicketCollected',{id,seat:'B1',collected:true});
+  await call('adminSetSeatPayment',{id,seat:'B1',status:'manual_paid'});
+  const rows=(await db.collection('prenotazioni').where('showId','==',showId).get()).docs.map(d=>d.data());
+  assert.equal(rows.length,2);
+  const changed=rows.find(b=>b.seats.includes('B1'));
+  assert.equal(changed.amountTotal,1500);
+  assert.equal(changed.status,'manual_paid');
+  assert.deepEqual(changed.ticketCollectedSeats,{B1:true});
+  assert.deepEqual(rows.find(b=>b.seats.includes('B3')).ticketCollectedSeats,{});
+});

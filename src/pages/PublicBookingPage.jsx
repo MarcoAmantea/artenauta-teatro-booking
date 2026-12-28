@@ -31,7 +31,7 @@ function formatDateTimeLabel(value) {
   const time = getShowTime(value);
   if (!time) return 'Data non disponibile';
   return new Date(time).toLocaleString('it-IT', {
-    weekday: 'long',
+    timeZone:'Europe/Rome', weekday: 'long',
     day: '2-digit',
     month: 'long',
     hour: '2-digit',
@@ -165,7 +165,24 @@ export default function PublicBookingPage({ soundtrack }) {
   const reservedSeats = useMemo(() => new Set(availability.reservedSeats.map(normalizeSeatToken)), [availability]);
   const subscriberSeats = useMemo(() => new Set(availability.subscriberSeats), [availability.subscriberSeats]);
   const lockedSeats = useMemo(() => new Set(availability.lockedSeats.map(normalizeSeatToken)), [availability]);
-  const bookingClosed = Boolean(!hasOfficialSeatMap(selectedShow) || selectedShow?.prenotazioniChiuse || selectedShow?.attivo === false || (selectedShow && getShowTime(selectedShow.data) <= Date.now()));
+  const startAt = getShowTime(selectedShow?.data);
+  const [,refreshClock]=useState(0);
+  useEffect(()=>{
+    // Re-render when the sale ends even if no availability document changes.
+    if(!startAt || startAt<=Date.now()) return;
+    let timer;
+    function schedule(){
+      clearTimeout(timer);
+      const left=startAt-Date.now();
+      if(left<=0) refreshClock(n=>n+1);
+      else timer=setTimeout(schedule,Math.min(left,2147483647));
+    }
+    schedule();
+    window.addEventListener('focus',schedule);
+    return ()=>{clearTimeout(timer);window.removeEventListener('focus',schedule);};
+  },[startAt]);
+  const started=!!selectedShow && startAt<=Date.now();
+  const bookingClosed = Boolean(!hasOfficialSeatMap(selectedShow) || selectedShow?.prenotazioniChiuse || selectedShow?.attivo === false || started);
   const onlineLimitReached = availability.onlineBookingRemaining === 0 || (availability.onlineBookingClosed && !selectedShow?.prenotazioniChiuse);
   const onlineSelectionExceedsLimit = onlineLimitReached || (availability.onlineBookingRemaining !== null && selectedSeats.length > availability.onlineBookingRemaining);
   const onlineUnavailable = availabilityReady && !availabilityError && !bookingClosed && onlineSelectionExceedsLimit;
@@ -179,6 +196,9 @@ export default function PublicBookingPage({ soundtrack }) {
   const ticketTotalCents = bookingBaseTotal(selectedShow,effectiveSelectedSeats,ticketChoices);
   const onlineFeeCents = bookingPolicy.onlineFeePerSeatCents * effectiveSelectedSeats.length;
   const onlineTotalCents = ticketTotalCents + onlineFeeCents;
+  const payingOnline=paymentMethod==='online' && !paymentBlocked;
+  const totalLabel=payingOnline?'Totale online':paymentMethod==='cash'?'Totale in cassa':'Totale biglietti';
+  const displayTotal=formatMoney((payingOnline?onlineTotalCents:ticketTotalCents)/100);
   const whatsappLink = useMemo(() => getWhatsAppLink(selectedShow), [selectedShow]);
   const venueName = isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow?.luogo || 'Teatro Comunale Diana';
   const seoTitle = selectedShow?.titolo
@@ -445,10 +465,10 @@ export default function PublicBookingPage({ soundtrack }) {
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-700">Prenotazioni online chiuse</div>
-                <p className="mt-1 text-sm font-semibold text-amber-900">{cashAllowed && whatsappLink ? 'Prenotazione disponibile su WhatsApp con pagamento al botteghino.' : 'Per informazioni sulla disponibilità contatta il teatro.'}</p>
+                <p className="mt-1 text-sm font-semibold text-amber-900">{started?'Lo spettacolo è iniziato. Per assistenza rivolgiti al botteghino.':cashAllowed && whatsappLink ? 'Prenotazione disponibile su WhatsApp con pagamento al botteghino.' : 'Per informazioni sulla disponibilità contatta il teatro.'}</p>
               </div>
 
-              {cashAllowed && whatsappLink ? (
+              {!started && cashAllowed && whatsappLink ? (
                 <a
                   href={whatsappLink}
                   target="_blank"
@@ -509,7 +529,7 @@ export default function PublicBookingPage({ soundtrack }) {
               <p className="mt-1 text-sm text-neutral-600">Inserisci i recapiti per ricevere la conferma.</p>
             </div>
             <div className="rounded-full bg-white px-3 py-2 text-sm font-black text-black shadow-sm">
-              Totale biglietti {formatMoney(ticketTotalCents / 100)}
+              {totalLabel} {displayTotal}
             </div>
           </div>
 
@@ -568,7 +588,7 @@ export default function PublicBookingPage({ soundtrack }) {
                 <div><dt>Totale da pagare online</dt><dd>{formatMoney(onlineTotalCents / 100)}</dd></div>
               </dl>
             )}
-            {paymentMethod === 'online' && <p className="sa-refund-note"><AlertTriangle size={18} aria-hidden="true" /><span>Una volta completato il pagamento, non è previsto il rimborso.</span></p>}
+            {paymentMethod === 'online' && <p className="sa-refund-note"><AlertTriangle size={18} aria-hidden="true" /><span>In caso di rinuncia non è previsto un rimborso automatico. Restano salvi i tuoi diritti di legge.</span></p>}
 
             {message ? (
               <div className="rounded-[18px] border border-red-200 bg-red-50 px-3 py-3 text-sm font-semibold text-red-700">
@@ -582,6 +602,7 @@ export default function PublicBookingPage({ soundtrack }) {
             {paymentMethod === 'cash' && <p className="ar-cash-email-note">
               Dopo la conferma riceverai via email il riepilogo dei posti. Pagherai {formatMoney(ticketTotalCents / 100)} al botteghino.
             </p>}
+            <p className="ar-checkout-info">Prima di confermare leggi le <a href="/condizioni.html" target="_blank" rel="noopener">condizioni di prenotazione</a> e l’<a href="/privacy.html" target="_blank" rel="noopener">informativa privacy</a>. I link si aprono in una nuova scheda.</p>
             <button
               type="submit"
               disabled={isStaffPreview() || !configured || loading || bookingClosed || !paymentMethod || paymentBlocked || !availabilityReady || !effectiveSelectedSeats.length || effectiveSelectedSeats.length > maxSeats}
@@ -601,8 +622,8 @@ export default function PublicBookingPage({ soundtrack }) {
               {selectionMode === 'best' && effectiveSelectedSeats.length > 1 && !bestChoice.adjacent && <p className="sa-dock-warning"><AlertTriangle size={16} aria-hidden="true" />Alcuni posti non sono vicini tra loro</p>}
               <div className="mb-2 flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-black uppercase tracking-[0.16em] text-neutral-500">Totale biglietti</div>
-                  <div aria-live="polite" className="mt-1 text-sm font-black text-neutral-950">{mobileSelectionLabel} · {formatMoney(ticketTotalCents / 100)}{effectiveSelectedSeats.length > 0 && <span className="block text-xs font-normal text-neutral-400">Posti: {effectiveSelectedSeats.join(", ")}</span>}</div>
+                  <div className="text-[10px] font-black uppercase tracking-[0.16em] text-neutral-500">{totalLabel}</div>
+                  <div aria-live="polite" className="mt-1 text-sm font-black text-neutral-950">{mobileSelectionLabel} · {displayTotal}{effectiveSelectedSeats.length > 0 && <span className="block text-xs font-normal text-neutral-400">Posti: {effectiveSelectedSeats.join(", ")}</span>}</div>
                 </div>
                 <button
                   type="button"

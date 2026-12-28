@@ -30,7 +30,17 @@ function page(staff, status, error = false) {
 export default async function maintenance(request, context) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/+$/, '') || '/';
-  if (!MAINTENANCE) return;
+  if (!MAINTENANCE) {
+    // Drop preview flags on the first public navigation, including in staff browsers.
+    if (context.cookies.get(markerName) || context.cookies.get(cookieName)) {
+      for (const name of [cookieName, markerName]) context.cookies.delete({name, path: '/'});
+    }
+    if ([staffPath, previousStaffPath, staffPath + '/esci', previousStaffPath + '/esci'].includes(path)) {
+      return new Response(null, {status:303, headers:{...common, Location:'/'}});
+    }
+    return;
+  }
+  if (['/privacy', '/privacy.html', '/condizioni', '/condizioni.html', '/info.css'].includes(path)) return;
   if (path === previousStaffPath && request.method !== 'POST') {
     return new Response(null, {status: 303, headers: {...common, Location: staffPath}});
   }
