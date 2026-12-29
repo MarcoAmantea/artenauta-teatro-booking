@@ -3,6 +3,8 @@
 const limit=420000;
 const scheduleKinds=new Set(['news','press','video','presskit','section','guide','production']);
 const videoPath=entry=>['video','production','tour'].includes(entry.kind)&&/^video:[a-f0-9-]{36}\/video\.(mp4|webm)$/.test(entry.video?.file||'')?entry.video.file:'';
+// Match only the canonical links saved by the editorial panel.
+const linkedVideo=entry=>typeof entry.video?.url==='string'&&/^https:\/\/(?:www\.youtube\.com\/watch\?v=[A-Za-z0-9_-]{11}|vimeo\.com\/[1-9]\d{0,14}(?:\/[a-zA-Z0-9]{6,64})?)$/.test(entry.video.url);
 const ids=(items,prefix,refs)=>[...new Set(items.flatMap(refs).filter(ref=>typeof ref==='string'&&ref.startsWith(prefix)).map(ref=>ref.slice(prefix.length)))];
 const read=snapshot=>{
   if(!snapshot.exists)return null;
@@ -19,7 +21,7 @@ async function publishScheduled(db,serverTimestamp,now=Date.now()){
   return db.runTransaction(async tx=>{
     const draft=read(await tx.get(draftRef));
     if(!draft)return 0;
-    const due=draft.data.items.filter(entry=>entry.visible===true&&entry.title&&scheduleKinds.has(entry.kind)&&(entry.kind!=='video'||videoPath(entry))&&Date.parse(entry.scheduledAt)<=now)
+    const due=draft.data.items.filter(entry=>entry.visible===true&&entry.title&&scheduleKinds.has(entry.kind)&&(entry.kind!=='video'||videoPath(entry)||linkedVideo(entry))&&Date.parse(entry.scheduledAt)<=now)
       .sort((a,b)=>a.scheduledAt.localeCompare(b.scheduledAt));
     if(!due.length)return 0;
     const live=read(await tx.get(publicRef));
