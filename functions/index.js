@@ -44,6 +44,12 @@ const callable=(handler,isAdmin=false,options={})=>onCall({...(isAdmin?{}:public
   try{return await handler(request.data || {},request);}
   catch(error){if(error instanceof HttpsError)throw error;throw new HttpsError('failed-precondition',error.message || 'Operazione non disponibile');}
 });
+const cleanupEditorialFiles=require('./editorial-cleanup.cjs').makeCleanup({
+  db,bucket:()=>require('firebase-admin/storage').getStorage().bucket(),
+  timestamp:()=>FieldValue.serverTimestamp()
+});
+exports.cleanupEditorialFiles=callable(data=>cleanupEditorialFiles(data),true,{maxInstances:1});
+
 function putBooking(ctx,bookingRef,data) {
   const booking=M.normalizeBooking(data);
   M.seatsForShow(ctx.show,booking.seats);
