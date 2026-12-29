@@ -115,9 +115,9 @@ test('un video non eliminabile resta indicizzato e non viene contato fra i file 
   assert.deepEqual(JSON.parse(docs['editoriale/draft'].payload).fileIndex[video],[2048]);
 });
 
-test('la funzione rifiuta visitatori e redattori senza il ruolo admin prima di accedere ai dati',async()=>{
+test('la funzione rifiuta visitatori, redattori semplici e permessi editoriali incompleti',async()=>{
   const cleanup=require('../index.js').cleanupEditorialFiles;
-  for(const auth of [undefined,{token:{siteEditor:true}},{token:{admin:'true'}}]){
+  for(const auth of [undefined,{token:{siteEditor:true}},{token:{admin:'true'}},{token:{editorialAdmin:true}},{token:{siteEditor:true,editorialAdmin:'true'}}]){
     for(const action of ['preview','delete']){
       await assert.rejects(cleanup.run({auth,data:{action}}),{code:'permission-denied'});
     }
@@ -151,4 +151,17 @@ test('protegge immagini e filmati delle pagine archiviate e blocca una pagina ma
   assert.deepEqual((await preview()).files.map(row=>row.ref),['doc:pdf']);
   await assert.rejects(remove(files),/tornato in uso/);
   assert.ok(docs['editorialMedia/unused']);
+});
+test('un amministratore editoriale può pulire i file ma non amministrare la biglietteria',async()=>{
+  const api=require('../index.js');
+  const editor={token:{siteEditor:true,editorialAdmin:true}};
+  // Invalid requests stop at validation, before any database access.
+  for(const auth of [editor,{token:{admin:true}}]){
+    for(const action of ['preview','delete']){
+      await assert.rejects(api.cleanupEditorialFiles.run({auth,data:{action,revision:-1}}),{code:'failed-precondition'});
+    }
+  }
+  for(const name of ['adminGetSiteSettings','adminSaveShow','adminAddBooking','adminDeleteShow']){
+    await assert.rejects(api[name].run({auth:editor,data:{}}),{code:'permission-denied'});
+  }
 });

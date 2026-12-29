@@ -36,11 +36,17 @@ const getStripe=()=>{
 };
 const ref=(table,id)=>db.collection(table).doc(M.id(id));
 const requireAdmin=request=>{if(request.auth?.token?.admin!==true)throw new HttpsError('permission-denied','Accesso amministratore richiesto');};
+// Editorial administrators can clean media only while they are still editors.
+function requireEditorialAdmin(request){
+  const claims=request.auth?.token;
+  if(claims?.siteEditor===true&&claims.editorialAdmin===true)return;
+  requireAdmin(request);
+}
 const emailOptions={secrets:['BREVO_API_KEY']};
 const stripeOptions={secrets:['STRIPE_SECRET_KEY']};
 const checkoutEmailOptions={secrets:[...emailOptions.secrets,...stripeOptions.secrets]};
-const callable=(handler,isAdmin=false,options={})=>onCall({...(isAdmin?{}:publicOptions),...options},async request=>{
-  if(isAdmin)requireAdmin(request);
+const callable=(handler,isAdmin=false,options={},authorize=requireAdmin)=>onCall({...(isAdmin?{}:publicOptions),...options},async request=>{
+  if(isAdmin)authorize(request);
   try{return await handler(request.data || {},request);}
   catch(error){if(error instanceof HttpsError)throw error;throw new HttpsError('failed-precondition',error.message || 'Operazione non disponibile');}
 });
@@ -48,7 +54,7 @@ const cleanupEditorialFiles=require('./editorial-cleanup.cjs').makeCleanup({
   db,bucket:()=>require('firebase-admin/storage').getStorage().bucket(),
   timestamp:()=>FieldValue.serverTimestamp()
 });
-exports.cleanupEditorialFiles=callable(data=>cleanupEditorialFiles(data),true,{maxInstances:1});
+exports.cleanupEditorialFiles=callable(data=>cleanupEditorialFiles(data),true,{maxInstances:1},requireEditorialAdmin);
 
 function putBooking(ctx,bookingRef,data) {
   const booking=M.normalizeBooking(data);
