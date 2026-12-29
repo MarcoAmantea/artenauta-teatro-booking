@@ -20,6 +20,7 @@ export default function AdminLoginGate({ children }) {
     } catch (err) {
       setError("Accesso non autorizzato o credenziali errate.");
     } finally {
+      setPassword("");
       setSubmitting(false);
     }
   }

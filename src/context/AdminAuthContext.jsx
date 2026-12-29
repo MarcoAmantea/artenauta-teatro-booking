@@ -1,6 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import {
-  onAuthStateChanged,
+  onIdTokenChanged,
+  browserSessionPersistence,
+  setPersistence,
   signInWithEmailAndPassword,
   signOut,
   EmailAuthProvider,
@@ -17,33 +19,43 @@ export function AdminAuthProvider({ children }) {
 
   useEffect(() => {
     if (!auth) { setLoading(false); return; }
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    let revision = 0;
+    let checked;
+    const unsubscribe = onIdTokenChanged(auth, async (currentUser) => {
+      const current = ++revision;
       try {
         if (!currentUser) {
+          checked = undefined;
           setUser(null);
           setIsAdmin(false);
           setLoading(false);
           return;
         }
 
-        const tokenResult = await currentUser.getIdTokenResult(true);
+        // Force a fresh claims check at session start, not on every token refresh.
+        const firstCheck = checked !== currentUser.uid;
+        checked = currentUser.uid;
+        const tokenResult = await currentUser.getIdTokenResult(firstCheck);
+        if (revision !== current || auth.currentUser !== currentUser) return;
         setUser(currentUser);
         setIsAdmin(tokenResult.claims?.admin === true);
       } catch (error) {
-        console.error("Errore controllo admin:", error);
+        if (revision !== current) return;
+        console.error("Errore controllo admin", error?.code);
         setUser(null);
         setIsAdmin(false);
       } finally {
-        setLoading(false);
+        if (revision === current) setLoading(false);
       }
     });
 
-    return () => unsubscribe();
+    return () => { revision++; unsubscribe(); };
   }, []);
 
   async function login(email, password) {
+    await setPersistence(auth, browserSessionPersistence);
     const cred = await signInWithEmailAndPassword(auth, email, password);
-    const tokenResult = await cred.user.getIdTokenResult(true);
+    const tokenResult = await cred.user.getIdTokenResult();
 
     if (tokenResult.claims?.admin !== true) {
       await signOut(auth);

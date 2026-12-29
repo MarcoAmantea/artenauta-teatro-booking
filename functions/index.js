@@ -23,6 +23,12 @@ const db=getFirestore();
 const store=makeStore(db,FieldValue);
 const subscribers=membershipService(db,store,FieldValue);
 setGlobalOptions({region:'europe-west1',minInstances:0,maxInstances:2,cpu:'gcf_gen1',memory:'256MiB',concurrency:1,timeoutSeconds:60});
+const allowBooking=require('./booking-throttle.cjs').bookingThrottle();
+function checkBookingRate(customer,requestId,showId){
+  if(!allowBooking(customer,requestId,showId)){
+    throw new HttpsError('resource-exhausted','Troppi tentativi ravvicinati. Attendi un minuto e riprova.');
+  }
+}
 const publicOptions={enforceAppCheck:process.env.ENFORCE_APP_CHECK==='true'};
 const getStripe=()=>{
   if(!process.env.STRIPE_SECRET_KEY) M.fail('Pagamento non configurato');
@@ -378,6 +384,7 @@ exports.createCheckoutSession=callable(async input=>{
   const requestId=input.requestId || crypto.randomUUID();
   if(!/^[a-f0-9-]{36}$/i.test(requestId))M.fail('Richiesta non valida');
   const choices=normalizeChoices(requested,input.ticketChoices);
+  checkBookingRate(customer,requestId,showId);
   const lockRef=ref('blocchiPosti',requestId),fingerprint=M.fingerprint(showId,requested,customer,choices);
   const expiresAt=Timestamp.fromMillis(Date.now()+60*60000),createdAt=Timestamp.now();
   const hold=await store.mutate(showId,[lockRef],ctx=>{
@@ -412,6 +419,7 @@ exports.createCashReservation=callable(async input=>{
   const showId=M.id(input.showId),requested=M.seats(input.seats),customer=M.validateCustomer(input.customer);
   const requestId=input.requestId;
   if(!/^[a-f0-9-]{36}$/i.test(requestId || ''))M.fail('Richiesta non valida');
+  checkBookingRate(customer,requestId,showId);
   const bookingId=`cash_${requestId}`,bookingRef=ref('prenotazioni',bookingId),requestRef=ref('cashRequests',requestId);
   const choices=normalizeChoices(requested,input.ticketChoices);
   const fingerprint=M.fingerprint(showId,requested,customer,choices);
@@ -496,7 +504,7 @@ exports.stripeWebhook=onRequest({invoker:'public',secrets:[...checkoutEmailOptio
   try{
     if(['checkout.session.completed','checkout.session.expired','checkout.session.async_payment_succeeded'].includes(event.type))await applySession(event.data.object);
     return res.json({received:true});
-  }catch(error){console.error('Webhook da ritentare',event.id,error.message);return res.status(500).send('Retry required');}
+  }catch(error){console.error('Webhook da ritentare',event.id,error.code);return res.status(500).send('Retry required');}
 });
 // Backward-compatible endpoint: 1 document read, ZERO writes or scans.
 exports.getShowAvailability=callable(async({showId})=>{

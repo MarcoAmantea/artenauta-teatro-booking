@@ -1,0 +1,22 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'; object-src 'none'; base-uri 'self'
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/admin
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex
+
+/botteghino
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex
+
+/botteghino/*
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex
+
+/success
+  Cache-Control: private, no-store
+  X-Robots-Tag: noindex

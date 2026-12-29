@@ -366,7 +366,7 @@ export default function PublicBookingPage({ soundtrack }) {
       if (!response?.url) throw new Error('URL checkout non ricevuta');
       window.location.href = response.url;
     } catch (error) {
-      console.error(error);
+      console.error("Prenotazione non riuscita", error?.code);
       setMessage(error?.message || 'Operazione non riuscita. Controlla la connessione e riprova.');
     } finally {
       setLoading(false);

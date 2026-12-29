@@ -44,7 +44,7 @@ import "../admin-premium.css";
 import "../admin-cinema.css";
 import "../admin-desk.css";
 import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, getSeatPlan, isAccessibleSeat } from "../lib/seatMaps";
-const SNAPSHOT_STORAGE_KEY = "artenauta_admin_snapshot_v2";
+const LEGACY_SNAPSHOTS = "artenauta_admin_snapshot_v2";
 
 function sourceLabel(booking) {
   if (booking.prenotatoDa) return booking.prenotatoDa;
@@ -108,18 +108,10 @@ function slugify(value) {
     .replace(/(^-|-$)+/g, "");
 }
 
-function readLocalSnapshots() {
-  if (typeof window === "undefined") return {};
-  try {
-    return JSON.parse(localStorage.getItem(SNAPSHOT_STORAGE_KEY) || "{}");
-  } catch {
-    return {};
-  }
-}
-
-function saveLocalSnapshots(data) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(data));
+// Older versions cached complete reservations here. Firestore is authoritative.
+function forgetBookingCache() {
+  try { window.localStorage.removeItem(LEGACY_SNAPSHOTS); }
+  catch { /* The desk also works when browser storage is disabled. */ }
 }
 
 const formatEuro = new Intl.NumberFormat('it-IT', {style:'currency',currency:'EUR'}).format;
@@ -389,6 +381,12 @@ function MiniStat({ label, value, compact = false }) {
 }
 
 export default function AdminPage() {
+  const { user } = useAdminAuth();
+  return <AdminLoginGate><AdminWorkspace key={user?.uid}/></AdminLoginGate>;
+}
+
+// Unmount all reservation data and subscriptions on sign-out or account change.
+function AdminWorkspace() {
   const { logout, isAdmin, reauthenticate } = useAdminAuth();
 
   const [shows, setShows] = useState([]);
@@ -458,7 +456,6 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [paymentsStatusFilter, setPaymentsStatusFilter] = useState("all");
-  const [snapshotLocali, setSnapshotLocali] = useState({});
   const [reopenModal, setReopenModal] = useState(false);
   const [reopenPassword, setReopenPassword] = useState("");
   const [reopenError, setReopenError] = useState("");
@@ -483,8 +480,8 @@ export default function AdminPage() {
   const [form, setForm] = useState(EMPTY_BOOKING_FORM);
 
   useEffect(() => {
-    setSnapshotLocali(readLocalSnapshots());
-  }, []);
+    if (isAdmin) forgetBookingCache();
+  }, [isAdmin]);
 
   useEffect(() => {
     if (!isAdmin) { setShows([]); return; }
@@ -590,7 +587,7 @@ export default function AdminPage() {
         : "Limite prenotazioni online salvato."
     );
   } catch (error) {
-    console.error("Errore salvataggio limite online:", error);
+    console.error("Operazione amministrativa non riuscita", error?.code);
     setMessage("Errore durante il salvataggio del limite online.");
   } finally {
     setSavingOnlineLimit(false);
@@ -610,10 +607,6 @@ export default function AdminPage() {
     );
   }, [selectedShow]);
 
-  const snapshotSpettacolo = useMemo(() => {
-    if (!selectedShow?.titolo) return null;
-    return snapshotLocali[selectedShow.titolo] || null;
-  }, [snapshotLocali, selectedShow]);
 
   const normalizedBookings = useMemo(
     () => bookings.map(normalizeBooking),
@@ -999,7 +992,7 @@ const paymentsCollectionLabel = useMemo(() => {
       setSaveFeedback({phase:"success",title:"Spettatore aggiunto!",detail:"Posti "+seats.join(", ")});
       if (!inArchive) setActiveTab("map");
     } catch (error) {
-      console.error(error);
+      console.error("Operazione amministrativa non riuscita", error?.code);
       setMessage("Errore durante il salvataggio.");
       setSaveFeedback({phase:"error",title:"Prenotazione non salvata",detail:error.message||"Riprova."});
     } finally {
@@ -1019,7 +1012,7 @@ const paymentsCollectionLabel = useMemo(() => {
 
       setMessage("Prenotazione rimossa.");
     } catch (error) {
-      console.error(error);
+      console.error("Operazione amministrativa non riuscita", error?.code);
       setMessage("Errore durante la rimozione.");
     } finally {
       setRemovingBooking(false);
@@ -1041,7 +1034,7 @@ const paymentsCollectionLabel = useMemo(() => {
 
       setMessage(`Posto ${seatId} rimosso.`);
     } catch (error) {
-      console.error(error);
+      console.error("Operazione amministrativa non riuscita", error?.code);
       setMessage("Errore durante la rimozione del posto.");
     } finally {
       setRemovingBooking(false);
@@ -1051,23 +1044,6 @@ const paymentsCollectionLabel = useMemo(() => {
   async function handleCloseBookings() {
     if (!selectedShow) return;
 
-    const snapshot = {
-      chiuso: true,
-      chiusoAt: new Date().toISOString(),
-      spettacoloId: selectedShow.id,
-      titolo: selectedShow.titolo,
-      prenotazioni: showBookings.map((item) => ({ ...item })),
-      totalePrenotazioni: showBookings.length,
-    };
-
-    const updated = {
-      ...snapshotLocali,
-      [selectedShow.titolo]: snapshot,
-    };
-
-    saveLocalSnapshots(updated);
-    setSnapshotLocali(updated);
-
     try {
       await saveShow(selectedShow.id, {
         prenotazioniChiuse: true,
@@ -1075,23 +1051,19 @@ const paymentsCollectionLabel = useMemo(() => {
       });
       setMessage("Prenotazioni chiuse.");
     } catch (error) {
-      console.error(error);
-      setMessage("Snapshot locale salvato, ma il database non è stato aggiornato.");
+      console.error("Operazione amministrativa non riuscita", error?.code);
+      setMessage("Chiusura non riuscita. Controlla la connessione e riprova.");
     }
   }
 
   async function confirmReopen() {
     try { await reauthenticate(reopenPassword); } catch {
+      setReopenPassword("");
       setReopenError("Inserisci la password del tuo account amministratore.");
       return;
     }
 
     if (!selectedShow) return;
-
-    const updated = { ...snapshotLocali };
-    delete updated[selectedShow.titolo];
-    saveLocalSnapshots(updated);
-    setSnapshotLocali(updated);
 
     try {
       await saveShow(selectedShow.id, {
@@ -1102,14 +1074,14 @@ const paymentsCollectionLabel = useMemo(() => {
       setReopenPassword("");
       setReopenError("");
     } catch (error) {
-      console.error(error);
+      console.error("Operazione amministrativa non riuscita", error?.code);
       setMessage("Errore riapertura.");
     }
   }
 
   function handleToggleShowBookings() {
     if (!selectedShow) return;
-    if (selectedShow.prenotazioniChiuse || snapshotSpettacolo?.chiuso) {
+    if (selectedShow.prenotazioniChiuse) {
       setReopenModal(true);
       return;
     }
@@ -1266,10 +1238,9 @@ const paymentsCollectionLabel = useMemo(() => {
     docPdf.save(`piantina-${slugify(title)}.pdf`);
   }
 
-  const showClosed = started || selectedShow?.attivo === false || !!selectedShow?.prenotazioniChiuse || !!snapshotSpettacolo?.chiuso;
+  const showClosed = started || selectedShow?.attivo === false || !!selectedShow?.prenotazioniChiuse;
 
   return (
-    <AdminLoginGate>
       <AdminShell venue={venue} activeTab={activeTab} onNavigate={navigate} logout={logout} connection={connection} notifications={notifications}>
         {saveFeedback&&<AdminSaveModal state={saveFeedback} onClose={()=>setSaveFeedback(null)}/>}
       <div className="at-content" data-page={activeTab}>
@@ -1954,7 +1925,6 @@ const paymentsCollectionLabel = useMemo(() => {
       </div>
       </div>
       </AdminShell>
-    </AdminLoginGate>
   );
 }
 function getPaymentTone(booking) {

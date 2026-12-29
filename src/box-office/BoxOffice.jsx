@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { onIdTokenChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { browserSessionPersistence, setPersistence, onIdTokenChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert, CreditCard, Download,
   LogOut, Map as MapIcon, Search, Ticket, UserPlus, Users, X } from 'lucide-react';
 import AuditoriumSeatMap from '../components/AuditoriumSeatMap';
@@ -61,9 +61,11 @@ function Login({ status }) {
   async function submit(event) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
+    event.currentTarget.elements.namedItem("password").value = "";
     setError('');
     setBusy(true);
     try {
+      await setPersistence(office.auth, browserSessionPersistence);
       await signInWithEmailAndPassword(office.auth, fields.get('email').trim(), fields.get('password'));
     } catch (problem) {
       setError(problem.code === 'auth/network-request-failed' ?

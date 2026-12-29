@@ -142,3 +142,20 @@ scenario('calendar: initial sync, price updates, no redundant writes, limits and
   await publish(db,id);
   assert.equal(await find(),undefined);
 });
+
+scenario('rules: editors can manage a draft but never read spectator data',async()=>{
+  const {assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+  const {doc,getDoc,setDoc,serverTimestamp}=require('firebase/firestore');
+  const visitor=rulesEnv.unauthenticatedContext().firestore();
+  const editor=rulesEnv.authenticatedContext('writer',{siteEditor:true}).firestore();
+  const draft=client=>doc(client,'editoriale','draft');
+  const page={payload:'{}',revision:1,updatedAt:serverTimestamp()};
+  await assertSucceeds(setDoc(draft(editor),page));
+  await assertSucceeds(getDoc(draft(editor)));
+  await assertFails(getDoc(draft(visitor)));
+  await assertFails(setDoc(draft(visitor),page));
+  await assertFails(getDoc(doc(editor,'prenotazioni','fixture')));
+  await assertFails(getDoc(doc(editor,'subscribers','fixture')));
+  await assertFails(getDoc(doc(editor,'bookingCancellations','fixture')));
+  await assertSucceeds(getDoc(doc(visitor,'editoriale','public')));
+});
