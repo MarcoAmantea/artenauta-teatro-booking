@@ -73,5 +73,10 @@ export default async function maintenance(request, context) {
 
 export const config = {
   path: '/*',
-  excludedPath: ['/assets/*', '/pdfjs/*', '/logo-compagnia.png', '/*.png', '/*.js', '/*.webmanifest'],
+  excludedPath: [
+    '/assets/*', '/pdfjs/*', '/logo-compagnia.png', '/*.png', '/*.js', '/*.webmanifest',
+    // Shared artwork and fonts used by the staff desk during maintenance.
+    '/scena/logo-360w.webp', '/scena/sipario.webp', '/scena/dm-sans.woff2',
+    '/scena/instrument-serif.woff2', '/scena/instrument-serif-italic.woff2',
+  ],
 };

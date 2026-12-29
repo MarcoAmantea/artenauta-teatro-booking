@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, X } from 'lucide-react';
 import SeatTariffPicker from '../components/SeatTariffPicker';
@@ -91,7 +90,7 @@ export default function BookingDrawer({ show, seats, conflicts, live, open, onCl
         <h2 id="bo-booking-title">Aggiungi spettatore</h2>
         <button type="button" className="bo-quiet" aria-label="Torna alla piantina" disabled={busy} onClick={back}><X size={22} /></button>
       </div>
-      <p className="bo-booking-places"><strong>{seats.length === 1 ? 'Posto' : 'Posti'}</strong> {seats.map(officeSeatLabel).join(', ')}</p>
+      <p className="bo-booking-places">{show.titolo} · <strong>{seats.length === 1 ? 'Posto' : 'Posti'}</strong> {seats.map(officeSeatLabel).join(', ')}</p>
       <fieldset className="bo-booking-fields" disabled={busy}>
         <legend className="bo-sr">Dati spettatore</legend>
         <div className="bo-booking-inputs">
@@ -103,8 +102,8 @@ export default function BookingDrawer({ show, seats, conflicts, live, open, onCl
         {hasReductions(show) && seats.length > 0 && <SeatTariffPicker show={show} seats={seats}
           choices={choices} onChange={(seat, category) => setChoices(current => ({...current, [seat]: category}))} />}
         <div className="bo-booking-states">
-          <label><input type="checkbox" name="paid" checked={values.paid} onChange={field} /><span><b>Pagato al botteghino</b><small>{values.paid ? 'Pagamento ricevuto' : 'Da pagare'}</small></span></label>
-          <label><input type="checkbox" name="collected" checked={values.collected} onChange={field} /><span><b>Biglietto ritirato</b><small>{values.collected ? 'Consegnato' : 'Da consegnare'}</small></span></label>
+          <label><input type="checkbox" name="paid" checked={values.paid} onChange={field} /><span>Incasso ricevuto</span></label>
+          <label><input type="checkbox" name="collected" checked={values.collected} onChange={field} /><span>{seats.length === 1 ? 'Biglietto consegnato' : 'Biglietti consegnati'}</span></label>
         </div>
       </fieldset>
       {!busy && conflicts.length > 0 && <p className="bo-error" role="alert">Posti non più disponibili · {conflicts.map(officeSeatLabel).join(', ')}. Torna alla piantina per cambiarli.</p>}
@@ -114,7 +113,7 @@ export default function BookingDrawer({ show, seats, conflicts, live, open, onCl
         <div className="bo-booking-total"><span>{values.paid ? 'Incasso al botteghino' : 'Totale da pagare'}</span><strong>{euro.format(total / 100)}</strong></div>
         <div className="bo-booking-buttons">
           <button type="button" className="bo-quiet" disabled={busy} onClick={back}><ArrowLeft size={17} /> Piantina</button>
-          <button className="bo-primary" disabled={disabled}>{busy ? 'Salvataggio…' : 'Aggiungi spettatore'} {busy ? null : <Check size={18} />}</button>
+          <button className="bo-primary" disabled={disabled}>{busy ? 'Salvataggio…' : 'Salva prenotazione'} {busy ? null : <Check size={18} />}</button>
         </div>
       </div>
       {values.email && <p className="bo-field-note">La conferma sarà inviata all’indirizzo inserito.</p>}

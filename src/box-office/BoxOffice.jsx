@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { browserSessionPersistence, setPersistence, onIdTokenChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { ArrowRight, CalendarDays, Check, ChevronDown, CircleAlert, CreditCard, Download,
-  LogOut, Map as MapIcon, Search, Ticket, UserPlus, Users, X } from 'lucide-react';
+import { Accessibility, ArrowRight, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CreditCard, Download,
+  Eye, EyeOff, LockKeyhole, LogOut, Mail, Map as MapIcon, Search, Ticket, UserPlus, Users, X } from 'lucide-react';
 import AuditoriumSeatMap from '../components/AuditoriumSeatMap';
 import BookingDrawer, { officeSeatLabel } from './BookingDrawer';
-import { getSeatMapForShow, hasOfficialSeatMap } from '../lib/seatMaps';
+import { getSeatMapForShow, getSeatPlan, hasOfficialSeatMap } from '../lib/seatMaps';
 import { callOffice, office, watchOfficeData } from './backend';
 import { useAdminCalendar } from '../lib/useUpcomingShows';
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const clock = new Intl.DateTimeFormat('it-IT', {
   timeZone: 'Europe/Rome', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+const numericDate = new Intl.DateTimeFormat('it-IT', {
+  timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric',
 });
 const compare = new Intl.Collator('it-IT', { numeric: true, sensitivity: 'base' }).compare;
 const time = value => value?.toMillis?.() ?? new Date(value).getTime();
@@ -57,6 +60,7 @@ function useAccess() {
 function Login({ status }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -75,24 +79,75 @@ function Login({ status }) {
   }
 
   return <main className="bo-login-frame">
+    <div className="bo-curtain">
+      <img src="/scena/logo-360w.webp" alt="Artenauta Teatro" />
+      <div>
+        <p className="bo-eyebrow">Teatro Comunale</p>
+        <h1>Botteghino <em>Diana</em></h1>
+        <p className="bo-city">Nocera Inferiore</p>
+      </div>
+    </div>
     <section className="bo-login">
-      <img src="/logo-compagnia.png" alt="Artenauta Teatro" />
-      <p className="bo-eyebrow">Teatro Comunale Diana</p>
-      <h1>Botteghino</h1>
-      {status === 'login' && <form onSubmit={submit}>
-        <label>Email <input type="email" name="email" autoComplete="username" required /></label>
-        <label>Password <input type="password" name="password" autoComplete="current-password" required /></label>
-        <button className="bo-primary" disabled={busy}>{busy ? 'Accesso in corso…' : 'Accedi'} <ArrowRight size={18} /></button>
-        {error && <p className="bo-error" role="alert">{error}</p>}
-      </form>}
-      {status === 'loading' && <p role="status">Verifica dell’accesso…</p>}
-      {status === 'unconfigured' && <p>Collega Firebase per accedere al botteghino.</p>}
-      {status === 'denied' && <p>Chiedi a un amministratore di Artenauta di abilitare questo account al botteghino.</p>}
-      {status === 'offline' && <p>Connettiti a Internet per verificare l’accesso.</p>}
-      {['denied', 'offline'].includes(status) &&
-        <button type="button" className="bo-quiet" onClick={() => signOut(office.auth)}>Esci dall’account</button>}
+      <div className="bo-form-inner">
+        <p className="bo-eyebrow"><Ticket size={19} /> Accesso riservato</p>
+        <h2>{status === 'login' ? 'Accedi' : 'Botteghino'}</h2>
+        {status === 'login' && <form onSubmit={submit}>
+          <label htmlFor="bo-email">Email</label>
+          <div className="bo-field"><Mail size={19} />
+            <input id="bo-email" type="email" name="email" autoComplete="username" autoCapitalize="none" required />
+          </div>
+          <label htmlFor="bo-password">Password</label>
+          <div className="bo-field"><LockKeyhole size={19} />
+            <input id="bo-password" type={reveal ? 'text' : 'password'} name="password" autoComplete="current-password" required />
+            <button type="button" className="bo-icon" aria-label={reveal ? 'Nascondi password' : 'Mostra password'}
+              onClick={() => setReveal(value => !value)}>{reveal ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
+          </div>
+          {error && <p className="bo-error" role="alert">{error}</p>}
+          <button className="bo-primary" disabled={busy}>{busy ? 'Accesso in corso…' : 'Entra nel botteghino'} <ArrowRight size={19} /></button>
+        </form>}
+        {status === 'loading' && <p role="status">Verifica dell’accesso…</p>}
+        {status === 'unconfigured' && <p>Collega Firebase per accedere al botteghino.</p>}
+        {status === 'denied' && <p>Chiedi a un amministratore di abilitare questo account al botteghino.</p>}
+        {status === 'offline' && <p>Connettiti a Internet per verificare l’accesso.</p>}
+        {['denied', 'offline'].includes(status) &&
+          <button type="button" className="bo-quiet" onClick={() => signOut(office.auth)}>Esci dall’account</button>}
+      </div>
     </section>
   </main>;
+}
+
+function ShowPicker({ current, archive, selected, onSelect, close }) {
+  const dialog = useRef(null);
+  const [query, setQuery] = useState('');
+  const [past, setPast] = useState(() => archive.some(show => show.id === selected));
+  const options = (past ? archive : current).filter(show =>
+    fold([show.titolo, clock.format(time(show.data)), numericDate.format(time(show.data))].join(' ')).includes(fold(query.trim())));
+  useEffect(() => {
+    const element = dialog.current;
+    element.showModal();
+    return () => element.close();
+  }, []);
+  return <dialog className="bo-dialog bo-picker" ref={dialog} aria-labelledby="bo-picker-title"
+    onCancel={e => { e.preventDefault(); close(); }}>
+    <div className="bo-dialog-heading">
+      <h2 id="bo-picker-title">Scegli lo spettacolo</h2>
+      <button className="bo-icon" type="button" aria-label="Chiudi" onClick={close}><X size={21}/></button>
+    </div>
+    <div className="bo-nav" role="group" aria-label="Periodo">
+      <button aria-pressed={!past} onClick={() => {setPast(false); setQuery('');}}>In programma</button>
+      <button aria-pressed={past} onClick={() => {setPast(true); setQuery('');}}>Archivio</button>
+    </div>
+    <label className="bo-search"><Search size={19}/><input aria-label="Cerca spettacolo o data" type="search"
+      placeholder="Titolo o data" value={query} onChange={e => setQuery(e.target.value)}/></label>
+    <div className="bo-show-list">
+      {options.map(show => <button key={show.id} type="button" aria-pressed={selected === show.id}
+        onClick={() => onSelect(show.id)}>
+        <span><strong>{show.titolo}</strong><small>{clock.format(time(show.data))}</small></span>
+        {selected === show.id ? <Check size={19}/> : <ChevronRight size={18}/>}
+      </button>)}
+      {!options.length && <p className="bo-empty">Nessuno spettacolo trovato.</p>}
+    </div>
+  </dialog>;
 }
 
 function InstallButton() {
@@ -127,6 +182,7 @@ function InstallButton() {
 }
 
 function Dashboard() {
+  const [picker, setPicker] = useState(false);
   const [dates, setDates] = useState(null);
   const [selected, setSelected] = useState('');
   const [problem, setProblem] = useState('');
@@ -147,35 +203,37 @@ function Dashboard() {
   }, [eventId, selected]);
   const archived = archive.some(show => show.id === eventId);
   return <>
-    <header className="bo-top"><div className="bo-top-inner">
-      <div className="bo-brand"><img src="/botteghino-icon-192.png" alt="" /><div><span>Teatro Comunale Diana</span><strong>Botteghino</strong></div></div>
+    <header className="bo-top"><div className="bo-width bo-top-inner">
+      <div className="bo-brand"><img src="/scena/logo-360w.webp" alt="Artenauta Teatro" />
+        <h1>Botteghino <em>Diana</em></h1>
+      </div>
       <div className="bo-top-actions">
         <InstallButton />
         <button type="button" className="bo-quiet" aria-label="Esci dal botteghino" title="Esci dal botteghino"
           onClick={() => signOut(office.auth)}><LogOut size={18} /><span>Esci</span></button>
       </div>
     </div></header>
-    <main className="bo-dashboard">
-      <h1 className="bo-sr">Botteghino Teatro Comunale Diana</h1>
+    <main>
       <div className="bo-event">
-        <label htmlFor="bo-event"><CalendarDays size={18} /> Spettacolo e replica</label>
-        <div className="bo-select">
-          <select id="bo-event" value={event?.id || ''} disabled={!dates?.length} onChange={event => setSelected(event.target.value)}>
-            {!dates?.length && <option value="">{dates ? 'Nessuno spettacolo' : 'Caricamento…'}</option>}
-            {[['In programma',current], ['Archivio',archive]].map(([label,shows]) => shows.length > 0 &&
-              <optgroup key={label} label={label}>
-                {shows.map(show => <option key={show.id} value={show.id}>{show.titolo} · {clock.format(time(show.data))}</option>)}
-              </optgroup> )}
-          </select>
-          <ChevronDown size={18} aria-hidden="true" />
+        <div className="bo-width bo-event-content">
+          <div className="bo-event-text">
+            <p className="bo-eyebrow"><CalendarDays size={16} />{archived && 'Archivio · '}{event ? clock.format(time(event.data)) : 'Teatro Comunale Diana'}</p>
+            <h2>{event?.titolo || (dates ? 'Nessuno spettacolo' : 'Caricamento…')}</h2>
+          </div>
+          {event && <button type="button" className="bo-change" aria-label="Cambia spettacolo" aria-haspopup="dialog" onClick={() => setPicker(true)}>
+            Cambia <span>spettacolo</span><ChevronDown size={17} />
+          </button>}
         </div>
-        {event && <p className={archived ? 'bo-event-date is-archive' : 'bo-event-date'}>{archived && 'Archivio · '}{clock.format(time(event.data))}</p>}
       </div>
-      {problem && <p className="bo-error" role="alert">{problem}</p>}
-      {!problem && !connection && !dates && <p className="bo-empty" role="status">Connessione alla programmazione…</p>}
-      {event ? <Board key={event.id} show={event} /> :
-        dates && <p className="bo-empty">Gli spettacoli con la piantina ufficiale compariranno qui.</p>}
+      <div className="bo-width bo-dashboard">
+        {problem && <p className="bo-error" role="alert">{problem}</p>}
+        {!problem && !connection && !dates && <p className="bo-empty" role="status">Connessione alla programmazione…</p>}
+        {event ? <Board key={event.id} show={event} calendarLive={connection && !problem} /> :
+          dates && <p className="bo-empty">Gli spettacoli con la piantina ufficiale compariranno qui.</p>}
+      </div>
     </main>
+    {picker && <ShowPicker current={current} archive={archive} selected={eventId} close={() => setPicker(false)}
+      onSelect={id => {setSelected(id); setPicker(false);}} />}
   </>;
 }
 
@@ -183,11 +241,12 @@ function stateOf(row) {
   if (row.subscriber) return ['subscriber', 'Abbonato'];
   if (row.accredito) return ['credit', 'Accredito'];
   if (row.status === 'paid') return ['online', 'Pagato online'];
-  if (row.status === 'manual_paid') return ['boxoffice', 'Pagato al botteghino'];
+  if (row.status === 'manual_paid') return ['boxoffice', 'Pagato in cassa'];
   return ['unpaid', 'Da pagare'];
 }
 
-function Board({ show }) {
+function Board({ show, calendarLive }) {
+  const [rowMode, setRowMode] = useState(false);
   const [tab, setTab] = useState('people');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(24);
@@ -235,6 +294,7 @@ function Board({ show }) {
   const bySeat = useMemo(() => new Map(tickets.map(ticket => [ticket.seat, ticket])), [tickets]);
 
   const search = fold(query.trim());
+  const words = search.split(/\s+/);
   const cashDue = tickets.filter(ticket => stateOf(ticket)[0] === 'unpaid').length;
   const collected = tickets.filter(ticket => ticket.collected).length;
   const visible = tickets.filter(ticket => {
@@ -243,9 +303,10 @@ function Board({ show }) {
     const inFilter = filter === 'all' || (filter === 'open' && (unpaid || !ticket.collected)) ||
       (filter === 'unpaid' && unpaid) || (filter === 'pickup' && !ticket.collected) ||
       (filter === 'collected' && ticket.collected);
-    return inFilter && search.split(/\s+/).every(word => matches.includes(word));
+    return inFilter && words.every(word =>
+      /^[a-z]\d+$/.test(word) ? fold(ticket.seatName) === word : matches.includes(word));
   });
-  const live = !failure && peopleLive && mapLive && !!rows;
+  const live = calendarLive && !failure && peopleLive && mapLive && !!rows;
 
   const mapData = useMemo(() => {
     const blocked = availability?.blockedSeats || [];
@@ -285,7 +346,7 @@ function Board({ show }) {
     setAttempt(value => value + 1);
   }
 
-  const isUnavailable = seat => mapData.reserved.has(seat) || mapData.locked.has(seat) || mapData.states[seat] === 'blocked';
+  const isUnavailable = seat => mapData.reserved.has(seat) || mapData.subscribers.has(seat) || mapData.locked.has(seat) || mapData.states[seat] === 'blocked';
   const conflicts = bookingSeats.filter(isUnavailable);
 
   function chooseSeat(seat) {
@@ -323,72 +384,103 @@ function Board({ show }) {
   }
 
   const active = bySeat.get(activeSeat);
+  const filters = [
+    ['all', 'Tutti', tickets.length], ['unpaid', 'Da pagare', cashDue],
+    ['pickup', 'Da ritirare', tickets.length - collected], ['collected', 'Ritirati', collected],
+  ];
+  const inspect = seat => { setFeedback(emptyError()); setActiveSeat(seat); };
+  const clearSeats = () => { setBookingSeats([]); setFeedback(emptyError()); };
+  const map = getSeatMapForShow(show);
+  const free = map.flat().filter(id => id && !isUnavailable(id)).length;
+
   return <>
     <section className="bo-workspace" aria-label="Prenotazioni dello spettacolo">
       <div className="bo-mode">
         <div className="bo-nav" role="group" aria-label="Vista">
-          <button type="button" aria-pressed={tab === 'people'} onClick={() => setTab('people')}><Users size={18} /> Spettatori</button>
-          <button type="button" aria-pressed={tab === 'map'} onClick={() => setTab('map')}><MapIcon size={18} /> Piantina</button>
-          <button type="button" className="bo-new-tab" aria-label="Aggiungi spettatore" aria-pressed={tab === 'add'}
-            onClick={() => { setTab('add'); setFeedback(emptyError()); }}><UserPlus size={18} /> Aggiungi</button>
+          <button type="button" aria-pressed={tab === 'people'} onClick={() => { setTab('people'); setFeedback(emptyError()); }}><Users size={18} /> Spettatori</button>
+          <button type="button" aria-pressed={tab === 'map'} onClick={() => { setTab('map'); setFeedback(emptyError()); }}><MapIcon size={18} /> Piantina</button>
         </div>
         <span className="bo-live" data-live={live} role="status"><i />{live ? 'In diretta' : failure ? 'Da ricollegare' : rows ? 'Connessione interrotta' : 'Sincronizzazione…'}</span>
+        <button type="button" className="bo-primary bo-new-tab" aria-label="Aggiungi spettatore" aria-pressed={tab === 'add'}
+          onClick={() => {
+            if (tab !== 'add') setRowMode(window.matchMedia('(max-width: 740px)').matches);
+            setTab('add');
+            setFeedback(emptyError());
+          }}><UserPlus size={18} /> Aggiungi{bookingSeats.length ? ' (' + bookingSeats.length + ')' : <span>spettatore</span>}</button>
       </div>
       {failure ? <div className="bo-empty"><p role="alert">{failure}</p><button className="bo-primary" onClick={retry}>Riprova</button></div> :
-        <>
-          {rows && <div className="bo-metrics">
-            <span><b>{tickets.length}</b> Posti prenotati</span>
-            <span><b>{cashDue}</b> Da pagare</span>
-            <span><b>{collected}</b> Ritirati</span>
-          </div>}
-          {tab === 'people' ? <section className="bo-people" aria-label="Spettatori">
-            <div className="bo-tools">
-              <label className="bo-search">
-                <Search size={20} aria-hidden="true" />
-                <span className="bo-sr">Cerca per nome, cognome o posto</span>
-                <input type="search" placeholder="Nome, cognome o posto" value={query}
-                  onChange={event => { setQuery(event.target.value); setLimit(24); }} />
-              </label>
-              <select className="bo-filter" aria-label="Filtra gli spettatori" value={filter}
-                onChange={event => { setFilter(event.target.value); setLimit(24); }}>
-                <option value="all">Tutti</option><option value="open">Da gestire</option><option value="unpaid">Da pagare</option>
-                <option value="pickup">Da ritirare</option><option value="collected">Ritirati</option>
-              </select>
+        tab === 'people' ? <section className="bo-people" aria-label="Spettatori">
+          <div className="bo-tools">
+            <label className="bo-search">
+              <Search size={20} aria-hidden="true" />
+              <span className="bo-sr">Cerca per nome, cognome o posto</span>
+              <input type="search" placeholder="Nome, cognome o posto" value={query}
+                onChange={event => { setQuery(event.target.value); setLimit(24); }} />
+            </label>
+            <div className="bo-filters" role="group" aria-label="Filtra gli spettatori">
+              {filters.map(([id,label,count]) =>
+                <button key={id} type="button" aria-pressed={filter === id} data-id={id}
+                  onClick={() => { setFilter(id); setLimit(24); }}>
+                  {label}<b>{rows ? count : '–'}</b>
+                </button>)}
             </div>
-            {rows ? (visible.length ?
-              <ul className="bo-list">{visible.slice(0, limit).map(ticket =>
-                <li key={ticket.seat}><TicketCard ticket={ticket} busy={pending[ticket.seat]} live={live} confirm={confirm} /></li>)}</ul> :
-              <p className="bo-empty">{tickets.length ? 'Nessuno spettatore corrisponde alla ricerca o al filtro.' : 'Ancora nessuna prenotazione per questa replica.'}</p>) :
-              <p className="bo-empty" role="status">Caricamento spettatori…</p>}
-            {visible.length > limit && <button className="bo-more" type="button" onClick={() => setLimit(value => value + 24)}>
-              Mostra altri posti ({visible.length - limit})
-            </button>}
-          </section> : <section className="bo-map-wrap" aria-label="Piantina della sala">
-            {tab === 'add' ? <div className="bo-selection">
-              <div>
-                <p className="bo-map-note">{bookingSeats.length ? 'Posti selezionati' : 'Tocca uno o più posti liberi sulla piantina.'}</p>
-                {bookingSeats.length > 0 && <div className="bo-selected-seats">
-                  {bookingSeats.map(seat => <button key={seat} type="button" data-conflict={isUnavailable(seat)}
-                    aria-label={'Togli il posto ' + seatName(seat)} onClick={() => setBookingSeats(current => current.filter(value => value !== seat))}>
-                    {seatName(seat)} <X size={14} aria-hidden="true" />
-                  </button>)}
-                </div>}
-                {conflicts.length > 0 && <p className="bo-map-note" role="status">Rimuovi i posti che nel frattempo sono stati occupati.</p>}
-              </div>
-              <button type="button" className="bo-primary" disabled={!live || !bookingSeats.length || conflicts.length > 0}
-                onClick={() => setBookingOpen(true)}>Dati spettatore <ArrowRight size={17} /></button>
-            </div> : <p className="bo-map-note">Tocca un posto libero per prenotarlo o un posto occupato per gestirlo.</p>}
-            <AuditoriumSeatMap admin map={getSeatMapForShow(show)} reservedSeats={mapData.reserved}
+          </div>
+          <div className="bo-result-bar">
+            <span role="status">{rows && (visible.length === 1 ? '1 posto' : visible.length + ' posti')}{rows && search && (visible.length === 1 ? ' trovato' : ' trovati')}</span>
+            <label><input type="checkbox" checked={filter === 'open'} onChange={e => {setFilter(e.target.checked ? 'open' : 'all');setLimit(24);}}/>Solo da gestire</label>
+          </div>
+          {rows ? (visible.length ? <>
+            <div className="bo-columns" aria-hidden="true"><span>Posto</span><span>Spettatore</span><span>Pagamento</span><span>Biglietto</span><span>Operazioni</span></div>
+            <ul className="bo-list">{visible.slice(0, limit).map(ticket =>
+              <li key={ticket.seat}><TicketCard ticket={ticket} busy={pending[ticket.seat]} live={live}
+                confirm={confirm} inspect={() => inspect(ticket.seat)} /></li>)}</ul>
+          </> : <div className="bo-empty"><Users size={30} />
+            <p>{tickets.length ? 'Nessun posto corrisponde alla ricerca.' : 'Ancora nessuna prenotazione per questa replica.'}</p>
+            {(query || filter !== 'all') && <button className="bo-quiet" onClick={() => {setQuery(''); setFilter('all');}}>Azzera filtri</button>}
+          </div>) : <p className="bo-empty" role="status">Caricamento spettatori…</p>}
+          {visible.length > limit && <button className="bo-more bo-quiet" type="button" onClick={() => setLimit(value => value + 24)}>
+            Mostra altri posti ({visible.length - limit}) <ChevronDown size={16}/>
+          </button>}
+        </section> : <section className="bo-map-wrap" aria-label="Piantina della sala">
+          <div className="bo-map-top">
+            <div>
+              <h2>{tab === 'add' ? 'Scegli i posti' : 'Piantina della sala'}</h2>
+              <p>{live && <strong>{free === 1 ? '1 posto libero' : free + ' posti liberi'}</strong>}{tab !== 'add' && <span>{live && ' · '}Seleziona un posto per gestirlo.</span>}</p>
+            </div>
+            <div className="bo-nav" role="group" aria-label="Modalità piantina">
+              <button type="button" aria-pressed={!rowMode} onClick={() => setRowMode(false)}>Sala</button>
+              <button type="button" aria-pressed={rowMode} onClick={() => setRowMode(true)}>Per fila</button>
+            </div>
+          </div>
+          {rowMode ? <RowPicker map={map} mapData={mapData} isUnavailable={isUnavailable}
+              adding={tab === 'add'} selected={bookingSeats} choose={chooseSeat} live={live} /> :
+            <AuditoriumSeatMap admin map={map} reservedSeats={mapData.reserved}
               selectedSeats={tab === 'add' ? bookingSeats.filter(seat => !isUnavailable(seat)) : []}
               subscriberSeats={mapData.subscribers} lockedSeats={mapData.locked} adminSeatStates={mapData.states}
-              onToggle={chooseSeat} />
-          </section>}
-        </>}
+              onToggle={chooseSeat} />}
+          {tab === 'add' && <div className="bo-selection">
+            <div>
+              <div className="bo-selection-head">
+                <strong aria-live="polite">{!bookingSeats.length ? 'Nessun posto selezionato' : bookingSeats.length === 1 ? '1 posto' : bookingSeats.length + ' posti'}</strong>
+                {!!bookingSeats.length && <button type="button" onClick={clearSeats}>Deseleziona tutti</button>}
+              </div>
+              {bookingSeats.length > 0 && <div className="bo-selected-seats">
+                {bookingSeats.map(seat => <button key={seat} type="button" data-conflict={isUnavailable(seat)}
+                  aria-label={'Togli il posto ' + seatName(seat)} onClick={() => setBookingSeats(current => current.filter(value => value !== seat))}>
+                  {seatName(seat)} <X size={14} aria-hidden="true" />
+                </button>)}
+              </div>}
+              {conflicts.length > 0 && <p className="bo-error" role="status">Rimuovi i posti che nel frattempo sono stati occupati.</p>}
+            </div>
+            <button type="button" className="bo-primary" disabled={!live || !bookingSeats.length || conflicts.length > 0}
+              onClick={() => setBookingOpen(true)}>Dati spettatore <ArrowRight size={17} /></button>
+          </div>}
+        </section>}
     </section>
-    <BookingDrawer show={show} seats={bookingSeats} conflicts={conflicts} live={live}
+    <BookingDrawer key={bookingSeats.length ? 'editing' : 'empty'} show={show} seats={bookingSeats} conflicts={conflicts} live={live}
       open={bookingOpen} onClose={() => setBookingOpen(false)} onSave={saveBooking} />
     {activeSeat && <SeatDialog seat={activeSeat} ticket={active} state={mapData.states[activeSeat]}
-      locked={mapData.locked.has(activeSeat)} reserved={mapData.reserved.has(activeSeat)} live={live}
+      locked={mapData.locked.has(activeSeat)} reserved={mapData.reserved.has(activeSeat) || mapData.subscribers.has(activeSeat)} live={live}
       feedback={feedback} busy={pending[activeSeat]} confirm={confirm} close={() => setActiveSeat(null)} />}
     {!activeSeat && feedback.text && <div className="bo-feedback" data-error={feedback.error} role={feedback.error ? 'alert' : 'status'}>
       {feedback.error ? <CircleAlert size={20} /> : <Check size={20} />}
@@ -398,45 +490,105 @@ function Board({ show }) {
   </>;
 }
 
-function TicketSwitch({ icon: Icon, label, detail, checked, disabled, busy, onClick }) {
-  return <button type="button" className="bo-ticket-switch" role="switch" aria-label={label}
-    aria-checked={checked} disabled={disabled} onClick={onClick}>
-    <Icon size={16} aria-hidden="true" />
-    <span>{busy ? 'Salvataggio…' : detail}</span>
-    <i aria-hidden="true" />
-  </button>;
+function RowPicker({ map, mapData, adding, selected, isUnavailable, choose, live }) {
+  const { rows, layout } = getSeatPlan(map);
+  const [index, setIndex] = useState(0);
+  const row = rows[index];
+  const count = seats => seats.filter(seat => !isUnavailable(seat.id)).length;
+  return <section className="bo-rows" aria-label="Scelta per fila">
+    <div className="bo-row-nav">
+      <button className="bo-icon" disabled={!index} aria-label="Fila precedente" onClick={() => setIndex(index-1)}><ChevronLeft/></button>
+      <select aria-label="Scegli fila" value={index} onChange={event => setIndex(Number(event.target.value))}>
+        {rows.map(({label,seats},i) => <option key={label} value={i}>
+          Fila {label}{live ? ' · ' + count(seats) + ' liberi' : ''}
+        </option>)}
+      </select>
+      <button className="bo-icon" disabled={index === rows.length-1} aria-label="Fila successiva" onClick={() => setIndex(index+1)}><ChevronRight/></button>
+    </div>
+    <div className="bo-row-seats">
+      {layout.sectors.map(sector => <div key={sector.id}>
+        <h3>{sector.label}</h3>
+        <div className="bo-seat-grid">
+          {row.seats.filter(s => s.column >= sector.start && s.column < sector.end).map(({id,accessible}) => {
+            const occupied = isUnavailable(id);
+            const state = occupied ? mapData.states[id] === 'blocked' ? 'Bloccato' :
+              mapData.locked.has(id) ? 'In pagamento' : 'Occupato' : 'Libero';
+            const picked = adding && selected.includes(id);
+            return <button key={id} type="button" aria-pressed={picked} data-unavailable={occupied} disabled={adding && occupied && !picked}
+              aria-label={seatName(id) + ' · ' + (picked ? 'Selezionato' : state)}
+              title={state} onClick={() => choose(id)}>
+              {accessible && <Accessibility size={16}/>}{seatName(id)}{picked && <Check size={14}/>}
+            </button>;
+          })}
+        </div>
+      </div>)}
+    </div>
+    <div className="bo-row-key">
+      <span>Libero</span><span>Non disponibile</span><span>Selezionato</span>
+    </div>
+    {row.seats.some(s => s.accessible) && <p className="bo-access-note">I posti PMR sono riservati alle persone con disabilità.</p>}
+  </section>;
 }
 
-function TicketCard({ ticket, live, busy, confirm }) {
+function TicketCard({ ticket, live, busy, confirm, inspect }) {
   const [status, caption] = stateOf(ticket);
-  const takesPayment = status === 'unpaid' || status === 'boxoffice';
-  const paid = status === 'boxoffice';
+  const unpaid = status === 'unpaid';
   const collected = ticket.collected === true;
-  const disabled = !live || Boolean(busy);
+  const action = unpaid ? collected ? 'pay' : 'both' : collected ? null : 'collect';
+  const label = {pay:'Incassa', both:'Incassa e consegna', collect:'Consegna'}[action];
+  const price = (unpaid || status === 'boxoffice') && Number.isSafeInteger(ticket.amountCents) ?
+    euro.format(ticket.amountCents/100) : '';
   return <article className="bo-ticket">
-    <div className="bo-ticket-info">
+    <button className="bo-identity" type="button" aria-haspopup="dialog" onClick={inspect}
+      aria-label={'Gestisci ' + ticket.person + ', posto ' + ticket.seatName}>
       <span className="bo-seat">{ticket.seatName}</span>
-      <div className="bo-person">
-        <h3>{ticket.person || 'Spettatore'}</h3>
-        <div className="bo-tags">
-          <span data-state={status}>{caption}</span>
-          <span data-state={collected ? 'collected' : 'uncollected'}>{collected ? 'Ritirato' : 'Da ritirare'}</span>
-          {takesPayment && Number.isSafeInteger(ticket.amountCents) && <strong>{euro.format(ticket.amountCents / 100)}</strong>}
-        </div>
-      </div>
-    </div>
-    <div className="bo-ticket-actions" role="group" aria-label={'Operazioni posto ' + ticket.seatName}>
-      {takesPayment && <TicketSwitch icon={CreditCard} label={'Pagamento al botteghino, posto ' + ticket.seatName}
-        detail={paid ? 'Pagato' : 'Da pagare'} checked={paid} disabled={disabled} busy={busy === 'pay' || busy === 'unpay'}
-        onClick={() => confirm(ticket, paid ? 'unpay' : 'pay')} />}
-      <TicketSwitch icon={Ticket} label={'Ritiro biglietto, posto ' + ticket.seatName}
-        detail={collected ? 'Ritirato' : 'Da ritirare'} checked={collected} disabled={disabled}
-        busy={busy === 'collect' || busy === 'uncollect'} onClick={() => confirm(ticket, collected ? 'uncollect' : 'collect')} />
-      {status === 'unpaid' && !collected &&
-        <button type="button" className="bo-action-both" disabled={disabled} onClick={() => confirm(ticket, 'both')}>
-          <Check size={16} />{busy === 'both' ? 'Salvataggio…' : 'Paga e ritira'}</button>}
+      <strong>{ticket.person || 'Spettatore'}</strong>
+    </button>
+    <span className="bo-payment" data-state={status}>{caption}{price && <b>{price}</b>}</span>
+    <span className="bo-pickup" data-done={collected}>
+      {collected ? <Check size={15}/> : <Ticket size={15}/>}{collected ? 'Ritirato' : 'Da ritirare'}
+    </span>
+    <div className="bo-ticket-actions">
+      {action && <button className="bo-action" type="button" aria-label={`${label}, posto ${ticket.seatName}`} data-action={action} disabled={!live || !!busy}
+        onClick={() => confirm(ticket,action)}>{busy ? 'Salvataggio…' : label}</button>}
+      <button type="button" className="bo-icon" aria-haspopup="dialog" aria-label={'Dettagli posto ' + ticket.seatName} onClick={inspect}>
+        <ChevronRight size={20}/>
+      </button>
     </div>
   </article>;
+}
+
+function TicketDetails({ ticket, live, busy, confirm }) {
+  const [status, caption] = stateOf(ticket);
+  const [undo, setUndo] = useState(null);
+  const paid = status === 'boxoffice';
+  const cash = paid || status === 'unpaid';
+  const disabled = !live || !!busy;
+  function change(action) {
+    setUndo(null);
+    confirm(ticket,action);
+  }
+  return <div className="bo-details">
+    <h3>{ticket.person || 'Spettatore'}</h3>
+    {cash && Number.isSafeInteger(ticket.amountCents) && <strong>{euro.format(ticket.amountCents/100)}</strong>}
+    <div className="bo-detail-line">
+      <span><CreditCard size={19}/>{caption}</span>
+      {cash && <button type="button" className="bo-quiet" disabled={disabled}
+        onClick={() => paid ? setUndo('unpay') : change('pay')}>{paid ? 'Annulla pagamento' : 'Incassa'}</button>}
+    </div>
+    <div className="bo-detail-line">
+      <span><Ticket size={19}/>{ticket.collected ? 'Ritirato' : 'Da ritirare'}</span>
+      <button type="button" className="bo-quiet" disabled={disabled}
+        onClick={() => ticket.collected ? setUndo('uncollect') : change('collect')}>{ticket.collected ? 'Annulla ritiro' : 'Consegna'}</button>
+    </div>
+    {undo && <div className="bo-undo">
+      <p>{undo === 'unpay' ? 'Annullare il pagamento' : 'Annullare il ritiro'} per il posto {ticket.seatName}?</p>
+      <button className="bo-quiet" onClick={() => setUndo(null)}>Indietro</button>
+      <button className="bo-primary" disabled={disabled} onClick={() => change(undo)}>Conferma</button>
+    </div>}
+    {!paid && cash && !ticket.collected && <button className="bo-primary" disabled={disabled} onClick={() => change('both')}>Incassa e consegna</button>}
+    {!live && <p className="bo-error" role="status">Attendi la riconnessione per modificare il biglietto.</p>}
+  </div>;
 }
 
 function SeatDialog({ seat, ticket, state, locked, reserved, live, busy, confirm, close, feedback }) {
@@ -454,7 +606,7 @@ function SeatDialog({ seat, ticket, state, locked, reserved, live, busy, confirm
       <h2 id="bo-seat-dialog">Posto {seatName(seat)}</h2>
       <button type="button" className="bo-quiet" autoFocus aria-label="Chiudi scheda posto" onClick={close}><X size={22} /></button>
     </div>
-    {ticket ? <TicketCard {...{ ticket, live, busy, confirm }} /> : <p>{description}</p>}
+    {ticket ? <TicketDetails key={ticket.id + ticket.status + ticket.collected} {...{ ticket, live, busy, confirm }} /> : <p>{description}</p>}
     {feedback.text && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? 'bo-error' : 'bo-confirmed'}>{feedback.text}</p>}
   </dialog>;
 }
