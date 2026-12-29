@@ -85,6 +85,7 @@
 .ar-demo-banner + main { --demo-height:28px; }
 .sa-hero {
   position:relative;
+  overflow:clip;
   display:grid;
   grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
   grid-template-rows:1fr auto auto;
@@ -119,29 +120,73 @@
     35% { transform:translateY(5px); }
   }
 }
-/* Artwork has no intrinsic influence on the tracks, even while loading. */
+/* Fixed stage, soft edges on the actual artwork, including letterboxed images. */
 .sa-hero-art {
   position:relative;
   grid-column:2;
   grid-row:1;
   isolation:isolate;
-  overflow:hidden;
-  border-radius:12px;
-  background:#151215;
-  box-shadow:0 12px 32px #09040866;
+  display:grid;
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  place-items:center;
+  contain:size;
+  pointer-events:none;
 }
 .sa-hero-art img {
+  grid-area:1 / 1;
+  object-fit:contain;
+  max-width:100%;
+  max-height:100%;
+  width:auto;
+  height:auto;
+}
+.sa-hero-art .ar-art-fill {
   position:absolute;
   inset:0;
   width:100%;
   height:100%;
-  object-fit:contain;
+  z-index:-1;
+  opacity:.84;
+  filter:blur(clamp(14px,2.1vw,32px)) brightness(.64);
+  transform:scale(1.18);
+  mask-image:radial-gradient(ellipse,#000 38%,transparent 73%);
 }
-.sa-hero-art .ar-art-fill {
-  object-fit:cover;
-  filter:blur(22px) brightness(.46);
-  transform:scale(1.2);
-  pointer-events:none;
+.sa-hero-art .sa-loading-image {
+  --edge:transparent,#0002 3%,#000c 13%,#000 22%,#000 78%,#000c 87%,#0002 97%,transparent;
+  -webkit-mask-image:linear-gradient(to right,var(--edge)),linear-gradient(to bottom,var(--edge));
+  -webkit-mask-composite:source-in;
+  mask-image:linear-gradient(to right,var(--edge)),linear-gradient(to bottom,var(--edge));
+  mask-composite:intersect;
+}
+.sa-hero-art [data-format=portrait] {
+  /* Printed credits and titles often run close to the paper edge. */
+  --edge:transparent,#000b 4%,#000 15%,#000 85%,#000b 96%,transparent;
+}
+.sa-hero-art .sa-image-loading,.sa-hero-art.sa-shimmer {
+  background:transparent;
+  mask-image:radial-gradient(ellipse,#000 25%,transparent 68%);
+}
+.ar-stage-mark {
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  background:
+    radial-gradient(ellipse 42% 6% at 50% 84%,#f8bc834d,transparent),
+    radial-gradient(ellipse 58% 50% at 50% 50%,#13090bdb 10%,#210c14b0 45%,transparent 85%);
+}
+.ar-stage-mark::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  background:conic-gradient(from 147deg at 50% -12%,transparent,#ffb87924 20deg,#ffdfa31c 46deg,transparent 66deg);
+  mask-image:radial-gradient(ellipse 50% 49% at 50% 44%,#000 44%,transparent);
+}
+.ar-stage-mark img {
+  position:absolute;
+  width:52%;
+  height:50%;
+  filter:drop-shadow(0 6px 20px #080305);
 }
 .sa-hero .ar-scenes {
   grid-column:2;
@@ -345,8 +390,8 @@ a.sa-replica:hover svg { transform:translate(2px,-2px); }
     gap:clamp(16px,4svh,44px) 14px;
     padding:clamp(16px,3.2svh,36px) var(--gutter) max(12px,env(safe-area-inset-bottom));
     background:
-      linear-gradient(0deg,#100e10 56%,#100e106b),
-      url('/scena/sipario.webp') center top / 100% auto no-repeat #100e10;
+      linear-gradient(0deg,#100e10 40%,#100e103d 82%,#100e1080),
+      url('/scena/sipario.webp') center top / 100% 65% no-repeat #100e10;
   }
   .sa-hero-art { grid-column:1; }
   .sa-hero .ar-scenes { grid-row:1; flex-direction:column; align-self:center; }

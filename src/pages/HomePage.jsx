@@ -62,22 +62,30 @@ function Poster(props) {
 function PosterImage({ src, title, hero = false, special = false }) {
   const [status, setStatus] = useState(src ? 'loading' : 'error');
   const imageRef = useRef(null);
+  function showImage(image) {
+    if (!image.naturalWidth) return setStatus('error');
+    setStatus(image.naturalWidth < image.naturalHeight * 0.85 ? 'portrait' : 'wide');
+  }
   useEffect(() => {
     const image = imageRef.current;
-    if (src && image?.complete) setStatus(image.naturalWidth ? 'ready' : 'error');
+    if (image?.complete) showImage(image);
   }, [src]);
-  const fallback = special ? '/scena/copione.webp' : hero ? '/scena/galleria-3.webp' : '/scena/sipario.webp';
-  const failed = status === 'error';
-  const image = failed ? fallback : src;
+
+  if (status === 'error') {
+    // Never attribute another performance's photograph to this show.
+    if (hero) return <div className="ar-stage-mark" aria-hidden="true">
+      <img src="/scena/logo-360w.webp" alt="" width="360" height="228" />
+    </div>;
+    return <img className="ar-scene-fallback" src={special ? '/scena/copione.webp' : '/scena/sipario.webp'} alt="" loading="lazy" />;
+  }
+  const ready = status !== 'loading';
   return <>
-    {status === 'loading' && <div className="sa-image-loading sa-shimmer" role="status" aria-label={hero ? 'Caricamento immagine dello spettacolo' : 'Caricamento locandina di ' + title}><Ticket size={32} aria-hidden="true" /></div>}
-    {hero && status !== 'loading' && (
-      <img className="ar-art-fill" src={image} alt="" aria-hidden="true" decoding="async" />
-    )}
-    <img ref={imageRef} src={image} alt={hero || failed ? '' : 'Locandina di ' + title}
-      className={failed ? 'ar-scene-fallback' : 'sa-loading-image' + (status === 'ready' ? ' is-ready' : '')}
+    {!ready && <div className="sa-image-loading sa-shimmer" role="status" aria-label={hero ? 'Caricamento immagine dello spettacolo' : 'Caricamento locandina di ' + title}><Ticket size={32} aria-hidden="true" /></div>}
+    {hero && ready && <img className="ar-art-fill" src={src} alt="" aria-hidden="true" decoding="async" />}
+    <img ref={imageRef} src={src} alt={hero ? '' : 'Locandina di ' + title}
+      className={'sa-loading-image' + (ready ? ' is-ready' : '')} data-format={status}
       loading={hero ? 'eager' : 'lazy'} fetchPriority={hero ? 'high' : 'auto'} decoding="async"
-      onLoad={failed ? undefined : () => setStatus('ready')} onError={() => setStatus('error')} />
+      onLoad={event => showImage(event.currentTarget)} onError={() => setStatus('error')} />
   </>;
 }
 function FeaturedTitle({ productions, index }) {
