@@ -78,7 +78,6 @@ export default function App() {
         {curtain && <div className={`ar-stage-curtain is-${curtain}`} aria-hidden="true">
           <div className="ar-stage-panel ar-stage-left" />
           <div className="ar-stage-panel ar-stage-right" />
-          <div className="ar-stage-valance" />
         </div>}
       </div>
     </AdminAuthProvider>

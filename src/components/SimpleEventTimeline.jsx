@@ -91,7 +91,7 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
  return (
   <section className="sa-panel sa-timeline">
    <div className="sa-panel-heading">
-    <div><h2>Programmazione</h2><p>Crea uno spettacolo o gestisci una data.</p></div>
+    <h2>Date in programma</h2>
     <div className="sa-show-tools">
      <button type="button" className="sa-primary" disabled={busy || uploading} onClick={() => edit()}>
       Nuovo spettacolo
@@ -269,7 +269,7 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
        {draft.replicaScope === 'all' && (
         <div>
          <p>Data e ora si modificano per la replica aperta. Gli altri campi modificati si applicano anche a queste date.</p>
-         <ul>{draft.replicas.map(show => <li key={show.id}>{date(show.data).toLocaleString('it-IT')}</li>)}</ul>
+         <ul>{draft.replicas.map(show => <li key={show.id}>{date(show.data).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Rome'})}</li>)}</ul>
         </div>
        )}
       </fieldset>
@@ -291,21 +291,21 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
        <CalendarDays size={20} aria-hidden="true" />
        <span>
         <strong>{show.titolo}</strong>
-        <small>{date(show.data).toLocaleString('it-IT')} · {show.prenotazioniChiuse ? 'Online chiuso' : 'Online aperto'}</small>
+        <small>{date(show.data).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Rome'})} · {show.prenotazioniChiuse ? 'Online chiuso' : 'Online aperto'}</small>
        </span>
       </div>
       <div className="sa-show-row-actions">
        <button type="button" onClick={() => onSelect(show.id)}>Gestisci posti</button>
        <button type="button" disabled={uploading || busy} onClick={() => edit(show)}>Modifica</button>
        <button type="button" disabled={uploading || busy} onClick={() => edit(show, true)}>
-        <Copy size={16} aria-hidden="true" /> Aggiungi replica
+        <Copy size={16} aria-hidden="true" /> Nuova replica
        </button>
        <button type="button" disabled={uploading || busy} onClick={() => {
         setDeleting(show);
         setFeedback({ phase: 'confirm', title: 'Eliminare ' + show.titolo + '?',
          detail: 'Consentito solo senza prenotazioni o pagamenti in corso.' });
        }}>
-        <Trash2 size={16} aria-hidden="true" /> Elimina spettacolo
+        <Trash2 size={16} aria-hidden="true" /> Elimina data
        </button>
       </div>
      </div>

@@ -1,14 +1,20 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Menu, X, Search, UserRound } from 'lucide-react';
+import { Menu, X, Search } from 'lucide-react';
 import MusicControl from './Soundtrack';
 
 export default function PublicNav({soundtrack}) {
+  const menu = useRef(null);
   const [open, setOpen] = useState(false);
   return (
-    <header className="sa-nav">
+    <header className="sa-nav" onKeyDown={event => {
+      if (event.key === 'Escape' && open) {
+        setOpen(false);
+        menu.current?.focus();
+      }
+    }}>
       <Link to="/" className="sa-brand ar-nav-brand" onClick={() => setOpen(false)}>
-        <img src="/logo-compagnia.png" alt="Artenauta Teatro · Benvenuto" width="88" height="56" />
+        <img src="/scena/logo-360w.webp" alt="Artenauta Teatro · Benvenuto" width="88" height="56" />
       </Link>
       <nav
         aria-label="Navigazione principale"
@@ -32,13 +38,11 @@ export default function PublicNav({soundtrack}) {
       </nav>
       <div className="sa-nav-actions">
         <MusicControl soundtrack={soundtrack} />
-        <Link to="/home?cerca=1#cartellone" aria-label="Cerca uno spettacolo">
+        <Link onClick={() => setOpen(false)} to="/home?cerca=1#cartellone" aria-label="Cerca uno spettacolo">
           <Search size={20} />
         </Link>
-        <Link to="/admin" aria-label="Area amministrazione">
-          <UserRound size={20} />
-        </Link>
         <button
+          ref={menu}
           className="sa-menu"
           aria-label={open ? "Chiudi menu" : "Apri menu"}
           aria-expanded={open}

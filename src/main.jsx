@@ -16,3 +16,4 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 );
 import "./space-theme.css";
 import "./mobile-cinema.css";
+import './public-stage.css';

@@ -1,6 +1,5 @@
-import { programmeCategory } from '../lib/programme.mjs';
+import SceneControls from '../components/SceneControls';
 import {hasReductions, minimumPrice} from '../lib/tariffs';
-import { isSpecial } from '../lib/programme.mjs';
 import { publicUrl } from '../lib/brand.mjs';
 import { Link, useSearchParams, useLocation } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +7,7 @@ import {
   ArrowUpRight,
   ArrowRight,
   CalendarDays,
+  ChevronDown,
   MapPin,
   Search,
   Ticket,
@@ -17,6 +17,8 @@ import {
   showTime as time,
   titleKey,
   programmeGroups,
+  programmeCategory,
+  isSpecial,
 } from "../lib/programme.mjs";
 import Seo from "../components/Seo";
 import ShowDetails from "../components/ShowDetails";
@@ -57,32 +59,49 @@ function whatsapp(s) {
 function Poster(props) {
   return <PosterImage key={props.src || 'missing'} {...props} />;
 }
-function PosterImage({ src, title, hero = false }) {
+function PosterImage({ src, title, hero = false, special = false }) {
   const [status, setStatus] = useState(src ? 'loading' : 'error');
   const imageRef = useRef(null);
   useEffect(() => {
     const image = imageRef.current;
-    if (image?.complete) setStatus(image.naturalWidth ? 'ready' : 'error');
-  }, []);
-  if (status === 'error' && hero) return <div className="sa-hero-brand-background" aria-hidden="true"><img src="/logo-compagnia.png" alt="" /><span>ARTENAUTA TEATRO</span></div>;
-  if (status === 'error') return (
-    <div className="sa-poster-fallback">
-      <Ticket size={56} /><span>IL TEATRO<br />TI ASPETTA.</span>
-    </div>
-  );
+    if (src && image?.complete) setStatus(image.naturalWidth ? 'ready' : 'error');
+  }, [src]);
+  const fallback = special ? '/scena/copione.webp' : hero ? '/scena/galleria-3.webp' : '/scena/sipario.webp';
+  const failed = status === 'error';
+  const image = failed ? fallback : src;
   return <>
     {status === 'loading' && <div className="sa-image-loading sa-shimmer" role="status" aria-label={hero ? 'Caricamento immagine dello spettacolo' : 'Caricamento locandina di ' + title}><Ticket size={32} aria-hidden="true" /></div>}
-    <img ref={imageRef} src={src} alt={hero ? '' : 'Locandina di ' + title}
-      className={'sa-loading-image ' + (status === 'ready' ? 'is-ready' : '')}
+    {hero && status !== 'loading' && (
+      <img className="ar-art-fill" src={image} alt="" aria-hidden="true" decoding="async" />
+    )}
+    <img ref={imageRef} src={image} alt={hero || failed ? '' : 'Locandina di ' + title}
+      className={failed ? 'ar-scene-fallback' : 'sa-loading-image' + (status === 'ready' ? ' is-ready' : '')}
       loading={hero ? 'eager' : 'lazy'} fetchPriority={hero ? 'high' : 'auto'} decoding="async"
-      onLoad={() => setStatus('ready')} onError={() => setStatus('error')} />
+      onLoad={failed ? undefined : () => setStatus('ready')} onError={() => setStatus('error')} />
   </>;
 }
+function FeaturedTitle({ productions, index }) {
+  // Overlap the titles in one grid cell. The tallest sets the row height at
+  // this width, including after a font change. Only the active one is exposed.
+  return (
+    <div className="ar-title-stack">
+      {productions.length ? productions.map((show, i) => {
+        const title = show.titolo || 'Spettacolo';
+        const size = title.length <= 16 ? 'short' : title.length <= 32 ? 'medium'
+          : title.length <= 46 ? 'long' : 'extended';
+        return i === index
+          ? <h1 key={show.id} id="hero-title" data-size={size}>{title}</h1>
+          : <span key={show.id} aria-hidden="true" data-size={size}>{title}</span>;
+      }) : <h1 id="hero-title">Le emozioni. In prima fila.</h1>}
+    </div>
+  );
+}
+
 function HeroLoading() {
   return <section className="sa-hero sa-hero-loading" role="status" aria-label="Caricamento dello spettacolo più vicino">
     <div className="sa-hero-art sa-shimmer" aria-hidden="true" />
     <div className="sa-hero-content" aria-hidden="true">
-      <p className="sa-eyebrow">SI ALZA IL SIPARIO</p>
+      <p className="ar-kicker">Prossimo spettacolo</p>
       <div className="sa-skeleton-title sa-shimmer" />
       <div className="sa-skeleton-line sa-shimmer" />
       <div className="sa-skeleton-button sa-shimmer" />
@@ -95,6 +114,7 @@ export default function HomePage() {
     [loading, setLoading] = useState(true),
     [error, setError] = useState(false),
     [query, setQuery] = useState("");
+  const [spotlight, setSpotlight] = useState(null);
   const [details, setDetails] = useState(null);
   const [now, setNow] = useState(Date.now);
   const [scrollTarget, setScrollTarget] = useState(null);
@@ -159,20 +179,29 @@ export default function HomePage() {
     return () => { stopCalendar(); stopShows?.(); stopAvailability?.(); };
   }, []);
   useEffect(() => {
-    if (params.get("cerca")) searchRef.current?.focus();
-  }, [params]);
+    if (!loading && params.get("cerca")) searchRef.current?.focus({preventScroll:true});
+  }, [params, loading, location.key]);
   const groups = useMemo(
     () => programmeGroups(shows, category, query, now),
     [shows, category, query, now],
   );
   const upcoming = shows.filter((s) => time(s.data) >= now);
-  const featured = upcoming[0];
+  const productions = useMemo(() => {
+    const byTitle = new Map();
+    for (const show of shows) {
+      const key = titleKey(show) || show.id;
+      if (time(show.data) >= now && !byTitle.has(key)) byTitle.set(key, show);
+    }
+    return [...byTitle.values()];
+  }, [shows, now]);
+  const index = Math.max(0, productions.findIndex(show => show.id === spotlight));
+  const featured = productions[index];
   const replicas = featured
     ? upcoming.filter((s) => titleKey(s) === titleKey(featured))
     : [];
   const closed = (s) =>
     Boolean(s.prenotazioniChiuse || (s.modalitaCassa === 'solo-online' && availability[s.id]?.onlineBookingClosed));
-  const heroCategory = isSpecial(featured) ? "speciali" : "programma";
+  const featuredPoster = featured?.locandinaUrl || replicas.find(s => s.locandinaUrl)?.locandinaUrl;
   useEffect(() => {
     if (!scrollTarget || category !== scrollTarget.category || query) return;
     const target = document.getElementById(scrollTarget.id);
@@ -205,7 +234,7 @@ export default function HomePage() {
     setDetails({...show, descrizione:value('descrizione'), regista:value('regista'), attori:value('attori'), locandinaUrl:value('locandinaUrl')});
   }
   function showDates(show, targetCategory) {
-    setScrollTarget({ id: groupAnchor(show), category: targetCategory });
+    setScrollTarget({ id: show ? groupAnchor(show) : 'cartellone', category: targetCategory });
     setQuery("");
     setParams({ categoria: targetCategory }, { preventScrollReset: true });
   }
@@ -218,27 +247,15 @@ export default function HomePage() {
       />
       {loading ? <HeroLoading /> : <section className="sa-hero" aria-labelledby="hero-title">
         <div className="sa-hero-art">
-          <Poster
-            src={
-              featured?.bannerUrl || featured?.locandinaUrl ||
-              replicas.find((s) => s.locandinaUrl)?.locandinaUrl
-            }
-            title={featured?.titolo}
-            hero
-          />
+          <Poster src={featured?.bannerUrl || featuredPoster} title={featured?.titolo}
+            special={isSpecial(featured)} hero />
         </div>
-        <div className="sa-hero-content">
-          <p className="sa-eyebrow">
-            <span />
-            ARTENAUTA TEATRO · NOCERA INFERIORE
-          </p>
-          <h1 id="hero-title" data-title-size={(featured?.titolo?.length || 0) > 85 ? "extra-long" : (featured?.titolo?.length || 0) > 45 ? "long" : "regular"}>
-            {featured?.titolo || "Le emozioni. In prima fila."}
-          </h1>
-          
+        <div className="sa-hero-content" aria-live="polite" aria-atomic="true">
+          <p className="ar-kicker">{featured ? (index === 0 ? 'Prossimo spettacolo' : isSpecial(featured) ? 'Evento speciale' : 'In cartellone') : 'Artenauta Teatro'}</p>
+          <FeaturedTitle productions={productions} index={index} />
+
           {featured && (
             <div className="sa-next-performance">
-              <p>LA DATA PIÙ VICINA</p>
               <div className="sa-meta">
                 <span>
                   <CalendarDays size={17} />
@@ -248,11 +265,12 @@ export default function HomePage() {
                   <MapPin size={17} />
                   Teatro Comunale Diana
                 </span>
+                <span><Ticket size={17} /> Biglietti {hasReductions(featured) && 'da '}{price(minimumPrice(featured))}</span>
               </div>
               <div className="sa-hero-buttons">
                 {!closed(featured) ? (
                   <Link className="sa-button" to={route(featured)}>
-                    PRENOTA QUESTA DATA <ArrowUpRight size={20} />
+                    <Ticket size={19} aria-hidden="true" /> Prenota questa data
                   </Link>
                 ) : (
                   <span className="sa-closed-label">
@@ -260,35 +278,20 @@ export default function HomePage() {
                   </span>
                 )}
                 <button type="button" className="sa-show-details-button" onClick={() => openDetails(featured)} aria-haspopup="dialog">Dettagli <ArrowUpRight size={16} /></button>
-                <span>Biglietti {hasReductions(featured) && 'da '}{price(minimumPrice(featured))}</span>
               </div>
-              {replicas.length > 1 ? (
-                <button
-                  className="sa-other-dates"
-                  onClick={() => showDates(featured, heroCategory)}
-                >
-                  Altre {replicas.length - 1}{" "}
-                  {replicas.length === 2
-                    ? "replica in cartellone"
-                    : "repliche in cartellone"}{" "}
-                  · Scopri tutte le date <ArrowRight size={16} />
-                </button>
-              ) : (
-                <button
-                  className="sa-other-dates"
-                  onClick={() => showDates(featured, heroCategory)}
-                >
-                  Vai al cartellone <ArrowRight size={16} />
-                </button>
-              )}
             </div>
           )}
-          {!featured && (
-            <a className="sa-button" href="#cartellone">
-              SCOPRI IL CARTELLONE <ArrowRight size={20} />
-            </a>
-          )}
         </div>
+        <SceneControls item="Spettacolo" index={index} total={productions.length}
+          onChange={next => setSpotlight(productions[next].id)} />
+        <button type="button" className="ar-programme-cue" aria-controls="cartellone"
+          onClick={() => showDates(
+            replicas.length > 1 ? featured : null,
+            featured ? programmeCategory(shows, featured, now) : category,
+          )}>
+          {replicas.length > 1 ? 'Date in cartellone (' + replicas.length + ')' : 'Vai al cartellone'}
+          <ChevronDown size={22} strokeWidth={1.8} aria-hidden="true" />
+        </button>
       </section>}
       <section
         id="cartellone"
@@ -297,10 +300,7 @@ export default function HomePage() {
         aria-labelledby="programme-title"
       >
         <div className="sa-section-heading">
-          <div>
-            <p className="sa-eyebrow">SCEGLI LA TUA PROSSIMA EMOZIONE</p>
-            
-          </div>
+          <h2 id="programme-title">Il <em>cartellone</em></h2>
           <label className="sa-search">
             <Search size={18} />
             <input
@@ -313,7 +313,7 @@ export default function HomePage() {
             />
           </label>
         </div>
-        <div className="sa-tabs" aria-label="Categorie spettacoli">
+        <div className="sa-tabs" role="group" aria-label="Categorie spettacoli">
           {[
             ["programma", "In programmazione"],
             ["prossimamente", "Prossimamente"],
@@ -330,19 +330,12 @@ export default function HomePage() {
             </button>
           ))}
         </div>
-        <div className="sa-calendar-heading" aria-live="polite">
-          <p>
-            {category === "programma"
-              ? "Gli spettacoli in programmazione"
-              : category === "prossimamente"
-                ? "I prossimi appuntamenti"
-                : "Appuntamenti speciali"}
-          </p>
+        {!loading && !error && <div className="sa-calendar-heading" aria-live="polite">
           <span>
             {groups.length} {groups.length === 1 ? "spettacolo" : "spettacoli"}{" "}
-            · scegli la tua replica
+            {groups.length > 0 && "· scegli la tua replica"}
           </span>
-        </div>
+        </div>}
         {loading ? (
           <p className="sa-empty sa-programme-loading" role="status">
             Stiamo alzando il sipario. Caricamento spettacoli…
@@ -371,21 +364,17 @@ export default function HomePage() {
               const otherCategory = programmeCategory(shows, s, now);
               return (
                 <article
-                  className="sa-card sa-repertoire-card"
+                  className="sa-repertoire-card"
                   id={groupAnchor(s)}
                   tabIndex={-1}
                   key={group.key}
                 >
                   <div className="sa-card-art">
-                    <Poster src={group.poster} title={s.titolo} />
-                    <span className="sa-badge">
-                      {group.dates.length}{" "}
-                      {group.dates.length === 1 ? "DATA" : "DATE"} IN CARTELLONE
-                    </span>
+                    <Poster src={group.poster || s.bannerUrl} title={s.titolo} special={isSpecial(s)} />
                   </div>
                   <div className="sa-card-body">
                     <p className="sa-genre">
-                      {s.genere || s.categoria || "Vivi il teatro"}
+                      {s.genere || s.categoria || (isSpecial(s) ? "Evento speciale" : "Teatro")}
                     </p>
                     <h3>{s.titolo || "Spettacolo"}</h3>
                     <p className="sa-location">
@@ -393,6 +382,8 @@ export default function HomePage() {
                       Teatro Comunale Diana
                     </p>
                     <button type="button" className="sa-show-details-button" onClick={() => openDetails(s)} aria-label={'Dettagli di ' + s.titolo} aria-haspopup="dialog">Dettagli <ArrowUpRight size={16} /></button>
+                  </div>
+                  <div className="ar-dates">
                     <div className="sa-replicas-heading">
                       <CalendarDays size={15} /> SCEGLI DATA E ORARIO
                     </div>
@@ -405,9 +396,6 @@ export default function HomePage() {
                           <>
                             <span className="sa-replica-day">
                               {date(replica.data)}
-                              <small>
-                                Teatro Comunale Diana
-                              </small>
                             </span>
                             <span className="sa-replica-time">
                               {hour(replica.data)}
@@ -498,16 +486,16 @@ export default function HomePage() {
                   )
                 }
               >
-                SCOPRI I PROSSIMI SPETTACOLI <ArrowRight size={18} />
+                Scopri i prossimi spettacoli <ArrowRight size={18} />
               </button>
             )}
           </div>
         )}
-        
+
       </section>
       {details && <ShowDetails show={details} onClose={() => setDetails(null)} onDates={() => {
         setDetails(null);
-        showDates(details, isSpecial(details) ? 'speciali' : programmeGroups(shows,'programma','',now).some(group=>group.key===titleKey(details)) ? 'programma' : 'prossimamente');
+        showDates(details, programmeCategory(shows, details, now));
       }} />}
     </div>
   );

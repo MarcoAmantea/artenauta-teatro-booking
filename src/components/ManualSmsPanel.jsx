@@ -13,9 +13,9 @@ export default function ManualSmsPanel({show,bookings}){
  async function copy(value){try{await navigator.clipboard.writeText(value);setNotice('Copiato.');}catch{setNotice('Copia non disponibile: seleziona il testo e copialo manualmente.');}}
  function choose(id){setSelected(id);setNotice('');requestAnimationFrame(()=>{editor.current?.scrollIntoView({behavior:'smooth',block:'start'});editor.current?.focus({preventScroll:true});});}
  return <section className="sa-panel manual-sms" aria-labelledby="manual-sms-title">
-  <h2 id="manual-sms-title">Conferma prenotazione · SMS singolo</h2>
-  <p>Conferma al singolo spettatore la prenotazione, con nome, data e posti. Controlla il testo e apri l’app SMS. Premi tu “Invia” dal tuo numero.</p>
-  <small>Nessun servizio SMS a pagamento collegato al sito. Valgono le tariffe del tuo piano telefonico.</small>
+  <h2 id="manual-sms-title">Conferma prenotazione</h2>
+  <p>Scegli lo spettatore e conferma l’invio nell’app SMS.</p>
+  <small>Valgono le tariffe del tuo piano telefonico.</small>
   <details><summary>Personalizza il modello delle conferme</summary>
    <label>Modello del messaggio<textarea value={template} onChange={e=>setTemplate(e.target.value)} rows={5}/></label>
    <p className="ms-tokens">Campi automatici: {'{nome}, {cognome}, {spettacolo}, {data}, {ora}, {posti}'}. Le bozze modificate singolarmente restano invariate.</p>

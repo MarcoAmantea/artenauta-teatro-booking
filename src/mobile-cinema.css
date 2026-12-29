@@ -1,7 +1,4 @@
 /* Mobile layout based on the supplied cinema references. */
-.sa-replica-price {display:flex;flex-direction:column;align-items:end;gap:4px;flex-shrink:0;}
-.sa-replica-price small {margin:0;font-size:9px;color:#a0a0a0;}
-.sa-replica-price strong {font-size:15px;}
 .cinematic-public .sa-booking-heading {padding:22px 26px;background:#0b0b0b;border:0;border-bottom:1px solid #222;border-radius:0;}
 .sa-booking-topline {display:flex;align-items:center;justify-content:space-between;gap:20px;color:#d00026;text-transform:uppercase;font-size:12px;letter-spacing:2px;font-weight:700;}
 .sa-booking-topline button {display:grid;place-items:center;width:44px;height:44px;color:white;font-size:32px;font-weight:300;}
@@ -14,45 +11,6 @@
 .sa-mobile-selected {display:none;}
 @media(max-width:767px) {
   .sa-nav {min-height:62px;}
-  .sa-programme {padding:26px 16px;}
-  .sa-section-heading .sa-eyebrow,.sa-hero-caption,.sa-bottom-note {display:none;}
-  .sa-section-heading h2 {font-size:26px;}
-  .sa-section-heading {gap:18px;}
-  .sa-calendar-heading>span {display:none;}
-  .sa-calendar-heading>p {font-size:15px;color:#aaa;font-weight:500;text-transform:none;}
-  .sa-tabs {margin:22px 0;gap:22px;}
-  .sa-tabs button {font-size:13px;}
-  .sa-hero {min-height:490px;padding:100px 20px 38px;}
-  .cinematic-public .sa-hero h1 {font-size:38px;}
-  .sa-hero-description {display:none;}
-  .sa-hero .sa-eyebrow {margin-bottom:14px;}
-  .sa-next-performance {margin-top:18px;}
-  .sa-next-performance .sa-meta {font-size:12px;}
-  .sa-hero-art {inset:0;}
-  .sa-hero::after {background:linear-gradient(0deg,#000 1%,#000c 45%,#0003);}
-  .sa-grouped-grid {gap:30px;}
-  .sa-repertoire-card,.sa-repertoire-card:only-child {display:grid;grid-template-columns:92px minmax(0,1fr);column-gap:18px;row-gap:0;border:0;border-bottom:1px solid #222;border-radius:0;background:#000;padding:0 0 28px;}
-  .sa-repertoire-card .sa-card-body {display:contents;}
-  .sa-repertoire-card .sa-card-art {grid-column:1;grid-row:1/5;width:92px;min-height:138px;height:138px;max-height:none;align-self:start;border-radius:3px;}
-  .sa-repertoire-card .sa-card-art>img {width:100%;height:138px;min-height:0;aspect-ratio:auto;object-fit:cover;}
-  .sa-repertoire-card .sa-card-art>.sa-poster-fallback {min-height:138px;font-size:13px;gap:12px;}
-  .sa-repertoire-card .sa-card-art>.sa-poster-fallback svg {width:26px;}
-  .sa-repertoire-card .sa-badge {display:none;}
-  .sa-repertoire-card .sa-genre {grid-column:2;grid-row:1;margin:3px 0 8px;font-size:9px;align-self:start;}
-  .sa-repertoire-card h3 {grid-column:2;grid-row:2;font-size:23px;letter-spacing:.5px;line-height:1.15;margin:0 0 12px;overflow-wrap:anywhere;align-self:start;}
-  .sa-repertoire-card .sa-location {grid-column:2;grid-row:3;margin:0;font-size:12px;align-self:start;line-height:1.6;}
-  .sa-repertoire-card .sa-replicas-heading {grid-column:1/-1;grid-row:5;margin:24px 0 14px;font-size:10px;letter-spacing:1px;}
-  .sa-repertoire-card .sa-replicas,.sa-repertoire-card:only-child .sa-replicas {grid-column:1/-1;grid-row:6;grid-template-columns:1fr;gap:12px;}
-  .sa-repertoire-card .sa-other-dates {grid-column:1/-1;}
-  .sa-replica {display:grid;grid-template-columns:1fr auto 18px;gap:10px 12px;border:1px solid #666;border-radius:8px;padding:14px 16px;min-height:100px;background:#101010;}
-  .sa-replica-day {grid-column:1/-1;grid-row:1;color:#c4c4c4;font-size:12px;font-weight:500;}
-  .sa-replica-day small {display:none;}
-  .sa-replica-time {grid-column:1;grid-row:2;text-align:left;font-size:25px;font-weight:700;line-height:1.1;}
-  .sa-replica-time small:empty {display:none;}
-  .sa-replica-price {grid-column:2;grid-row:2;flex-direction:row;align-items:baseline;gap:8px;}
-  .sa-replica-price strong {font-size:18px;color:#fff;}
-  .sa-replica-price small {font-size:9px;text-transform:uppercase;}
-  .sa-replica>svg {grid-column:3;grid-row:2;}
   .cinematic-public:has(.booking-page)>.sa-nav {display:none;}
   .cinematic-public .booking-page {padding:0 0 128px;}
   .booking-layout {padding:0;}
@@ -114,8 +72,6 @@
 /* Loading surfaces keep the final layout stable while data and artwork arrive. */
 .sa-shimmer {position:relative;overflow:hidden;background:#171717;}
 .sa-shimmer::before {content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(100deg,transparent 20%,#d0002615 50%,transparent 80%);animation:sa-loading-sweep 1.8s ease-in-out infinite;pointer-events:none;}
-.sa-hero-loading .sa-hero-art {position:absolute;}
-.sa-hero-loading .sa-hero-content {width:100%;}
 .sa-skeleton-title {width:80%;max-width:540px;height:72px;border-radius:6px;margin:22px 0;}
 .sa-skeleton-line {width:65%;max-width:340px;height:18px;border-radius:4px;margin:24px 0;}
 .sa-skeleton-button {width:240px;max-width:90%;height:54px;border-radius:6px;margin-top:32px;}

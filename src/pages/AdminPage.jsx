@@ -22,22 +22,16 @@ import SeatTariffPicker from "../components/SeatTariffPicker";
 import {hasReductions, reducedSeatPrice, reductionTopUp, selectedTariffs} from "../lib/tariffs";
 import ReductionCheck from '../components/ReductionCheck';
 import {
-  BadgeEuro,
+  ChevronDown, Plus,
   CalendarDays,
   CreditCard,
   Download,
   FileText,
   Lock,
   LockOpen,
-  LogOut,
-  MessageSquare,
-  Phone,
-  ReceiptText,
   Search,
   Trash2,
   UserPlus2,
-  Users,
-  Wallet,
   X,
 } from "lucide-react";
 import { jsPDF } from "jspdf";
@@ -48,8 +42,15 @@ import SeatMap, { auditoriumBookingSeatStatus } from "../components/AdminSeatMap
 import { AdminShell, DashboardOverview, RevenueBreakdown, TicketBreakdown } from "../components/AdminDashboard";
 import "../admin-premium.css";
 import "../admin-cinema.css";
+import "../admin-desk.css";
 import { flattenSeats, getSeatMapForShow, getSeatMapKey, hasOfficialSeatMap, getSeatPlan, isAccessibleSeat } from "../lib/seatMaps";
 const SNAPSHOT_STORAGE_KEY = "artenauta_admin_snapshot_v2";
+
+function sourceLabel(booking) {
+  if (booking.prenotatoDa) return booking.prenotatoDa;
+  return ({stripe:'Sito web', public_cash:'Sito web', admin:'Amministrazione',
+    admin_split_payment_status:'Pagamento separato'})[booking.source] || booking.displayBookedBy;
+}
 
 const PAYMENT_OPTIONS = [
   { value: "manual_paid", label: "Pagato al botteghino" },
@@ -120,6 +121,8 @@ function saveLocalSnapshots(data) {
   if (typeof window === "undefined") return;
   localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(data));
 }
+
+const formatEuro = new Intl.NumberFormat('it-IT', {style:'currency',currency:'EUR'}).format;
 
 function formatDateTime(value) {
   const ms=showTime({data:value});
@@ -356,56 +359,12 @@ function SeatStatusEditor({ booking, onSaved }) {
   );
 }
 
-function getPaymentTone(booking) {
-  if (!booking) return "border-neutral-200 bg-neutral-50 text-neutral-700";
-  if (booking.displayStatus === "paid") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  }
-  if (booking.displayStatus === "manual_paid") {
-    return "border-sky-200 bg-sky-50 text-sky-700";
-  }
-  return "border-red-200 bg-red-50 text-red-700";
-}
-
-function getPaymentBadgeClasses(status) {
-  if (status === "paid") {
-    return "border-emerald-200 bg-emerald-50 text-emerald-700";
-  }
-  if (status === "manual_paid") {
-    return "border-sky-200 bg-sky-50 text-sky-700";
-  }
-  return "border-red-200 bg-red-50 text-red-700";
-}
-
-function getAccreditoBadgeClasses() {
-  return "border-violet-200 bg-violet-50 text-violet-700";
-}
-
 function getBookingTimestamp(value) {
   if (!value) return 0;
   if (value?.seconds) return value.seconds * 1000;
   if (value?.toDate) return value.toDate().getTime();
   const parsed = new Date(value).getTime();
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function MetricCard({ icon: Icon, label, value, sub }) {
-  return (
-    <div className="rounded-[24px] border border-neutral-200 bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-neutral-500">
-            {label}
-          </div>
-          <div className="mt-2 text-2xl font-black text-neutral-950">{value}</div>
-          {sub ? <div className="mt-1 text-xs text-neutral-500">{sub}</div> : null}
-        </div>
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600">
-          <Icon className="h-5 w-5" />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 function MiniStat({ label, value, compact = false }) {
@@ -429,39 +388,6 @@ function MiniStat({ label, value, compact = false }) {
   );
 }
 
-function ChipButton({ active, children, onClick }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-full px-3 py-2 text-xs font-extrabold transition ${
-        active
-          ? "bg-red-600 text-white"
-          : "border border-neutral-200 bg-white text-neutral-950"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function TabButton({ active, label, mobileLabel, onClick, className = "" }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`min-w-0 rounded-full px-3 py-2 text-center text-[11px] font-extrabold leading-none shadow-[0_6px_18px_rgba(15,23,42,0.06)] transition sm:px-4 sm:py-3 sm:text-[11px] ${
-        active
-          ? "border border-red-200 bg-white text-red-700 shadow-[0_10px_22px_rgba(220,38,38,0.12)] sm:border-red-600 sm:bg-red-600 sm:text-white"
-          : "border border-neutral-200 bg-white text-neutral-950 hover:border-red-200 hover:bg-red-50"
-      } ${className}`}
-    >
-      <span className="block sm:hidden truncate">{mobileLabel || label}</span>
-      <span className="hidden sm:block lg:hidden break-words">{mobileLabel || label}</span>
-      <span className="hidden lg:block whitespace-nowrap">{label}</span>
-    </button>
-  );
-}
 export default function AdminPage() {
   const { logout, isAdmin, reauthenticate } = useAdminAuth();
 
@@ -478,7 +404,9 @@ export default function AdminPage() {
     return () => { window.removeEventListener('offline',offline); window.removeEventListener('online',online); };
   }, []);
   const [bookings, setBookings] = useState([]);
-  const [activeTab, setActiveTab] = useState("map");
+  const [activeTab, setActiveTab] = useState("overview");
+  const searchField = useRef(null);
+  const [singleMessage,setSingleMessage] = useState(false);
   const [currentId, setCurrentId] = useState("");
   const [archiveId, setArchiveId] = useState("");
   const [bookingsLoadedFor, setBookingsLoadedFor] = useState(null);
@@ -561,7 +489,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (!isAdmin) { setShows([]); return; }
     return watchRows('spettacoli', data => {
-      setShows(data); setDataLoaded(v => ({...v, shows:true}));
+      setShows(data); if (!data.length) setConnection('live'); setDataLoaded(v => ({...v, shows:true}));
     }, () => {setConnection('error');setDataLoaded(v=>({...v,shows:true}));}, {order:['data','asc']});
   }, [isAdmin]);
   useEffect(() => {
@@ -607,6 +535,12 @@ export default function AdminPage() {
     setBlockMode(false);
   }
   function navigate(tab){
+    if(tab!=='map') setBlockMode(false);
+    if(tab!==activeTab && ['payments','bookings'].includes(tab)){
+      setSearch('');
+      setPaymentFilter('all');
+      setPaymentsStatusFilter('all');
+    }
     if(tab==='archive'||inArchive)openArchiveView('summary');
     setActiveTab(tab);
   }
@@ -1338,41 +1272,39 @@ const paymentsCollectionLabel = useMemo(() => {
     <AdminLoginGate>
       <AdminShell venue={venue} activeTab={activeTab} onNavigate={navigate} logout={logout} connection={connection} notifications={notifications}>
         {saveFeedback&&<AdminSaveModal state={saveFeedback} onClose={()=>setSaveFeedback(null)}/>}
-        <button type="button" hidden={activeTab !== 'payments'} className="sa-primary sa-reconcile" disabled={reconciling} onClick={reconcilePayments}>
-          {reconciling ? 'Verifica in corso…' : 'Verifica pagamenti in sospeso'}
-        </button>
-      <div className="space-y-4 md:space-y-5">
-      <div className="sa-legacy sa-show-selector" hidden={["database","settings"].includes(activeTab)}>
-        <section className="rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm  md:p-5">
-          <div className="rounded-[22px] border border-neutral-200 bg-neutral-50 p-4">
-            <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
-              {inArchive ? "Spettacoli passati" : "Spettacolo e data da gestire"}
+      <div className="at-content" data-page={activeTab}>
+        {!['database','settings'].includes(activeTab) && (selectedShow || selectableShows.length>0) && (
+          <section className="at-performance" data-overview={activeTab==='overview'}>
+            <div className="at-row">
+              <label className="at-picker">
+                <span className="at-when"><CalendarDays size={16}/>{selectedShow ? formatShowSchedule(selectedShow.data) : 'Seleziona una data'}</span>
+                <span className="at-title">{selectedShow?.titolo || 'Spettacoli'} <ChevronDown size={20}/></span>
+                <select aria-label={inArchive ? 'Spettacoli passati' : 'Cambia spettacolo e data'}
+                  value={selectedShowId} disabled={saving}
+                  onChange={event=>{
+                    if(inArchive) openArchiveView('summary');
+                    setSelectedShowId(event.target.value);
+                  }}>
+                  {!selectedShow && <option value="" disabled>Seleziona una data</option>}
+                  {selectableShows.map(show=><option key={show.id} value={show.id}>{formatShowOptionLabel(show)}</option>)}
+                </select>
+              </label>
+              {selectedShow && <span className="at-status" data-status={inArchive || showClosed ? 'closed' : 'live'}>
+                {inArchive?'Concluso':started?'Solo botteghino fino alle 24':showClosed?'Vendite online chiuse':'Vendite online aperte'}
+              </span>}
             </div>
-
-            <select
-              aria-label={inArchive ? "Spettacoli passati" : "Spettacolo e data da gestire"}
-              value={selectedShowId}
-              disabled={saving || !selectableShows.length}
-              onChange={(e) => {if(inArchive) openArchiveView('summary');setSelectedShowId(e.target.value);}}
-              className="mt-2 w-full rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm font-bold text-neutral-950 outline-none focus:border-red-500"
-            >
-              <option value="" disabled={inArchive} className="bg-white text-neutral-500">
-                Seleziona uno spettacolo
-              </option>
-              {selectableShows.map((show) => (
-  <option key={show.id} value={show.id} className="bg-white text-neutral-950">
-    {formatShowOptionLabel(show)}
-  </option>
-))}
-            </select>
-
-            {selectedShow && <p className="sa-current-show"><strong>{selectedShow.titolo}</strong><span>{formatDateTime(selectedShow.data)}</span>{inArchive ? <span>Concluso</span> : <span className={showClosed?'is-closed':'is-open'}>{showClosed?'Prenotazioni online chiuse':'Prenotazioni online aperte'}</span>}{started && !inArchive && <span>Botteghino attivo fino a mezzanotte, poi in Archivio</span>}</p>}
-
-          </div>
-        </section>
-
-
-      </div>
+            {activeTab==='overview' && selectedShow && <div className="at-actions">
+              <button className="at-primary" disabled={!hasOfficialSeatMap(selectedShow) || bookingsLoadedFor!==selectedShowId || connection!=='live'}
+                onClick={()=>navigate('map')}><Plus size={19}/>Nuova prenotazione</button>
+              <button className="at-secondary" onClick={()=>{
+                navigate('bookings');
+                requestAnimationFrame(()=>searchField.current?.focus({preventScroll:true}));
+              }}><Search size={17}/>Cerca spettatore</button>
+            </div>}
+          </section>
+        )}
+        {dataLoaded.shows && !selectableShows.length && ['map','bookings','payments','documents','attendance','sms'].includes(activeTab) &&
+          <div className="at-card">Nessuno spettacolo in programma. <button className="at-link" onClick={()=>navigate('events')}>Apri Spettacoli</button></div>}
       {selectedShow && cancellationError && <p role="alert">{cancellationError}</p>}
       {inArchive && dataLoaded.shows && !pastShows.length && <p className="sa-panel">Nessuno spettacolo in archivio.</p>}
       {!inArchive && !futureShows.length && pastShows.length>0 && ['map','bookings','overview','documents'].includes(activeTab) &&
@@ -1398,13 +1330,28 @@ const paymentsCollectionLabel = useMemo(() => {
       </section>}
       {['payments','overview'].includes(activeTab)&&retainedRevenue>0&&<section className="sa-panel"><h2>Disdette già pagate</h2><p>{retainedRevenue.toFixed(2)} € di incassi conservati nello storico. I posti sono stati liberati; non è stato emesso un rimborso automatico.</p>{cancellations.filter(c=>c.retainedAmountTotal>0).map(c=><p key={c.id}>{[c.booking?.firstName||c.booking?.nome,c.booking?.lastName||c.booking?.cognome].filter(Boolean).join(' ')} · Posti {c.booking?.seats?.join(', ')} · {(c.retainedAmountTotal/100).toFixed(2)} €</p>)}</section>}
       {selectedShow && !hasOfficialSeatMap(selectedShow) && ['map','bookings','overview','documents','subscribers'].includes(activeTab) && <p className="sa-panel">Per assegnare nuovi posti a questa data, attiva la piantina ufficiale in Spettacoli. Le prenotazioni già registrate sono consultabili in Spettatori.</p>}
-      {activeTab === 'overview' && <DashboardOverview receiptsReady={receiptsReady} show={selectedShow} shows={futureShows} bookings={sortedShowBookings} paymentSummary={paymentSummary} map={seatMap} occupied={occupiedSeatSet} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} lockedSeats={lockedSeatSet} loading={!dataLoaded.shows || !dataLoaded.bookings} onNavigate={setActiveTab} onSeat={id => { setActiveTab('map'); handleMapSeatToggle(id); }} />}
+      {activeTab === 'overview' && <DashboardOverview
+        show={selectedShow} shows={futureShows} bookings={sortedShowBookings} paymentSummary={paymentSummary}
+        map={seatMap} free={freeSeatCount} adminSeatStates={adminSeatStates}
+        occupiedSeatEntries={occupiedSeatEntries} lockedSeats={lockedSeatSet}
+        availabilityReady={liveLocks.showId===selectedShowId} receiptsReady={receiptsReady}
+        loading={!dataLoaded.shows || !dataLoaded.bookings || (!!selectedShow && bookingsLoadedFor!==selectedShowId)}
+        error={connection==='error' && !bookingsLoadedFor} saving={saving}
+        onNavigate={navigate} onSelect={id=>{setSelectedShowId(id);window.scrollTo({top:0});}}
+        onSeat={id=>{navigate('map');handleMapSeatToggle(id);}}
+        onBooking={booking=>{
+          if(booking.subscriberId) navigate('subscribers');
+          else setSeatBookingModal({...booking,selectedSeat:booking.seats[0]});
+        }}
+      />}
       {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
       {activeTab === 'settings' && <><SiteSettingsPanel /><BoxOfficeAccess /></>}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
-          {(activeTab === 'documents' || (inArchive && archiveView==='summary')) && selectedShow && <section className="sa-panel ma-document-center"><h2>Documenti dello spettacolo</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong><span>Scarica PDF</span></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong><span>Scarica PDF</span></button></div></section>}
-{activeTab === 'events' && <><SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);setActiveTab('map');}}/>{selectedShow&&<section className="sa-panel sa-online-policy"><h2>Vendite online · {selectedShow.titolo}</h2><div className="mt-4 flex items-start justify-between gap-3">
-                  
+          {(activeTab === 'documents' || (inArchive && archiveView==='summary')) && selectedShow && <section className="sa-panel ma-document-center"><h2>Scarica PDF</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong></button></div></section>}
+      {activeTab === 'events' && <>{selectedShow&&<details className="at-fold" key={selectedShow.id}>
+        <summary>Gestisci vendite online <ChevronDown size={18}/></summary>
+        <section className="sa-panel sa-online-policy"><div className="mt-4 flex items-start justify-between gap-3">
+
 
                   <button
                     type="button"
@@ -1423,7 +1370,7 @@ const paymentsCollectionLabel = useMemo(() => {
                 <div className="mt-4 rounded-[20px] border border-neutral-200 bg-white p-3">
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
                     <div>
-                      <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">Limite prenotazioni online</div>
+                      <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">Disponibilità</div>
                     </div>
 
                     <div className="flex flex-col gap-2 sm:flex-row">
@@ -1456,7 +1403,9 @@ const paymentsCollectionLabel = useMemo(() => {
                   </div>
                 </div>
 
-                </section>}</>}
+        </section></details>}
+        <SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);navigate('map');}}/>
+      </>}
       <div className="sa-legacy" hidden={["database","settings"].includes(activeTab)}>
             {selectedShow ? (<>
         {message ? (
@@ -1465,28 +1414,18 @@ const paymentsCollectionLabel = useMemo(() => {
       </div>
     ) : null}
 
-       
+
         {(activeTab === "map" || (inArchive && bookingsLoadedFor===selectedShowId && archiveView==="map")) ? (
       <section className="sa-booking-panel mx-auto max-w-7xl rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm md:p-5">
             <div className={`sa-booking-layout${isAuditorium(selectedShow) ? " sa-booking-layout-auditorium" : ""}`}>
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
-                      1. Scegli i posti
-                    </div>
-                    <div className="mt-1 text-sm font-bold text-neutral-950">
-                      Puoi selezionare più posti prima di continuare. 
-                    </div>
-                  </div>
-                  <div className="rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-700">
-                    {selectedSeatLabel}
-                  </div>
+                <div className="at-row">
+                  <h2>{blockMode?'Gestisci blocchi':'1. Scegli i posti'}</h2>
+                  <button type="button" className="at-link" aria-pressed={blockMode}
+                    onClick={()=>{setBlockMode(!blockMode);syncSeatsField([]);}}>
+                    {blockMode?'Torna alla prenotazione':'Blocca o sblocca posti'}
+                  </button>
                 </div>
-
-                <button type="button" className="sa-text-button" aria-pressed={blockMode} onClick={()=>{setBlockMode(!blockMode);syncSeatsField([]);}}>
-                  {blockMode?'Torna alla prenotazione':'Blocca o sblocca posti'}
-                </button>
                 {blockMode && <p role="status">{blockBusy?'Aggiornamento del posto…':'Tocca un posto libero per bloccarlo o un posto bloccato per liberarlo.'}</p>}
                 <div className="sa-booking-map-wrap">
                   <SeatMap
@@ -1499,38 +1438,25 @@ const paymentsCollectionLabel = useMemo(() => {
                     onToggle={blockMode ? toggleBlockedSeat : handleMapSeatToggle}
                   />
                 </div>
-                <div className="sa-selection-summary"><p aria-live="polite">{seatDrafts.length ? <><strong>{seatDrafts.length} {seatDrafts.length===1?'posto selezionato':'posti selezionati'}</strong><span>{selectedSeatLabel}</span></> : 'Seleziona almeno un posto libero.'}</p><button type="button" disabled={!seatDrafts.length} onClick={()=>{const el=document.getElementById('admin-booking-form');el?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el?.querySelector('input')?.focus({preventScroll:true});}}>Continua con i dati ↓</button></div>
+                <div className="sa-selection-summary" hidden={blockMode} data-selected={seatDrafts.length>0}><p aria-live="polite">{seatDrafts.length ? <><strong>{seatDrafts.length} {seatDrafts.length===1?'posto selezionato':'posti selezionati'}</strong><span>{selectedSeatLabel}</span></> : 'Nessun posto selezionato'}</p><button type="button" disabled={!seatDrafts.length} onClick={()=>{const el=document.getElementById('admin-booking-form');el?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});el?.querySelector('input')?.focus({preventScroll:true});}}>Continua ↓</button></div>
               </div>
 
-              <div id="admin-booking-form" tabIndex={-1} className="sa-booking-form rounded-[24px] border border-neutral-200 bg-neutral-50 p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
-                      2. Dati e conferma
-                    </div>
-                    <div className="mt-1 text-sm font-bold text-neutral-950">
-                      Seleziona i posti e inserisci i dati dello spettatore.
-                    </div>
-                  </div>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl border border-red-200 bg-red-50 text-red-600">
-                    <UserPlus2 className="h-4 w-4" />
-                  </div>
-                </div>
-
+              <div hidden={blockMode} id="admin-booking-form" tabIndex={-1} className="sa-booking-form rounded-[24px] border border-neutral-200 bg-neutral-50 p-4">
+                <h2 className="mb-3">2. Dati dello spettatore</h2>
                 <form onSubmit={handleManualBooking} className="grid gap-3">
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-1">
                     <label className="sa-field"><span>Nome</span><input aria-label="Nome"
                       name="firstName"
                       value={form.firstName}
                       onChange={setFormValue}
-                      placeholder="Nome"
+
                       className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
                     /></label>
                     <label className="sa-field"><span>Cognome</span><input aria-label="Cognome"
                       name="lastName"
                       value={form.lastName}
                       onChange={setFormValue}
-                      placeholder="Cognome"
+
                       className="rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm text-neutral-950 outline-none focus:border-red-500"
                     /></label>
                   </div>
@@ -1616,7 +1542,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     Accredito
                   </label>
 
-                  {showClosed && <p role="status">Le prenotazioni online sono chiuse. Dal botteghino puoi comunque aggiungere spettatori ai posti disponibili.</p>}
+                  {showClosed && <p role="status">Vendite online chiuse. Puoi prenotare al botteghino.</p>}
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -1634,7 +1560,7 @@ const paymentsCollectionLabel = useMemo(() => {
                       className="inline-flex items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-white px-4 py-3 text-sm font-black text-neutral-700 hover:border-red-200 hover:bg-red-50"
                     >
                       <X className="h-4 w-4" />
-                      Svuota i campi
+                      Svuota
                     </button>
                   </div>
                 </form>
@@ -1646,57 +1572,36 @@ const paymentsCollectionLabel = useMemo(() => {
         {(activeTab === "bookings" || (inArchive && bookingsLoadedFor===selectedShowId && archiveView==="bookings")) ? (
       <section className="spectator-list mx-auto max-w-5xl rounded-[26px] border border-neutral-200 bg-white p-4 shadow-sm  md:p-5">
             <div className="flex flex-col gap-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
-                    Elenco prenotazioni
-                  </div>
-                  {!started && <button type="button" className="sa-text-button" onClick={()=>setActiveTab("attendance")}>Richiedi conferme di presenza</button>}
-                  
-                </div>
-                <div className="rounded-2xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs font-bold text-neutral-700">
-                  {filteredBookings.length} posti
-                </div>
-              </div>
-
-              {dataLoaded.bookings && <TicketBreakdown summary={paymentSummary} />}
-              <RevenueBreakdown summary={paymentSummary} />
-
-              <div className="grid gap-2">
-                <label className="sa-field">
-                  <span>Cerca spettatore</span>
-                  <span className="sa-spectator-search">
-                    <Search size={17} aria-hidden="true" />
-                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Nome, posto, telefono o codice" />
-                  </span>
+              <div className="at-search">
+                <label className="sa-spectator-search">
+                  <Search size={17} aria-hidden="true"/>
+                  <input ref={searchField} aria-label="Cerca spettatore" type="search" value={search}
+                    onChange={e=>setSearch(e.target.value)} placeholder="Nome, posto, telefono o codice"/>
                 </label>
-
-                <div className="flex flex-wrap gap-2">
-                  {(unpaidPickups.length>0 || paymentFilter==='review') &&
-                    <ChipButton active={paymentFilter==='review'} onClick={()=>setPaymentFilter('review')}>Ritirati non pagati ({unpaidPickups.length})</ChipButton>}
-                  <ChipButton active={paymentFilter === "all"} onClick={() => setPaymentFilter("all")}>
-                    Tutti
-                  </ChipButton>
-                  <ChipButton active={paymentFilter === "online"} onClick={() => setPaymentFilter("online")}>
-                    Pagati online
-                  </ChipButton>
-                  <ChipButton active={paymentFilter === "boxoffice"} onClick={() => setPaymentFilter("boxoffice")}>
-                    Pagati al botteghino
-                  </ChipButton>
-                  <ChipButton active={paymentFilter === "unpaid"} onClick={() => setPaymentFilter("unpaid")}>
-                    Non pagati
-                  </ChipButton>
-                  <ChipButton active={paymentFilter === "accredito"} onClick={() => setPaymentFilter("accredito")}>
-                    Accrediti
-                  </ChipButton>
-                  <ChipButton active={paymentFilter === 'reduced'} onClick={() => setPaymentFilter('reduced')}>Biglietti ridotti</ChipButton>
-                  <ChipButton active={paymentFilter === "subscriber"} onClick={() => setPaymentFilter("subscriber")}>Abbonati</ChipButton>
-                </div>
+                <select aria-label="Filtra spettatori" value={paymentFilter} onChange={e=>setPaymentFilter(e.target.value)}>
+                  <option value="all">Tutti</option>
+                  <option value="online">Pagati online</option>
+                  <option value="boxoffice">Pagati al botteghino</option>
+                  <option value="unpaid">Non pagati</option>
+                  <option value="accredito">Accrediti</option>
+                  <option value="reduced">Biglietti ridotti</option>
+                  <option value="subscriber">Abbonati</option>
+                  {(unpaidPickups.length>0 || paymentFilter==='review') && <option value="review">Ritirati non pagati</option>}
+                </select>
               </div>
+              <div className="at-row">
+                <strong>{filteredBookings.length} {filteredBookings.length===1?'posto':'posti'}</strong>
+                {!started && <button type="button" className="at-link" onClick={()=>navigate('attendance')}>Conferme di presenza</button>}
+              </div>
+              {unpaidPickups.length>0 && <button type="button" className="at-link" onClick={()=>{setSearch('');setPaymentFilter('review');}}>Ritirati senza pagamento ({unpaidPickups.length}) →</button>}
+              {dataLoaded.bookings && <details className="at-fold">
+                <summary>Biglietti e incassi <ChevronDown size={18}/></summary>
+                <TicketBreakdown summary={paymentSummary}/>
+                {receiptsReady && <RevenueBreakdown summary={paymentSummary}/>}
+              </details>}
 
-              <details className="spectator-map overflow-hidden rounded-[24px] border border-neutral-200 bg-neutral-50 p-2 md:p-4">
-                <summary>Mostra la piantina della sala</summary>
+              <details className="at-fold">
+                <summary>Piantina della sala <ChevronDown size={18}/></summary>
 
                 <SeatMap
                   map={seatMap}
@@ -1723,11 +1628,11 @@ const paymentsCollectionLabel = useMemo(() => {
                     </header>
                     <dl className="sa-spectator-meta">
                       {booking.displayPhone && <div><dt>Telefono</dt><dd>{booking.displayPhone}</dd></div>}
-                      {booking.displayBookedBy && <div><dt>Prenotato da</dt><dd>{booking.displayBookedBy}</dd></div>}
+                      {booking.displayBookedBy && <div><dt>Prenotato da</dt><dd>{sourceLabel(booking)}</dd></div>}
                       {booking.beyondOnlineLimit && <div><dt>Posto oltre il limite online</dt></div>}
                     </dl>
                     <AuditoriumTicketCollection show={selectedShow} booking={booking} seat={seat}
-                      showPayment={!booking.subscriberId} />
+                      showPayment={!booking.subscriberId && !booking.displayAccredito && booking.displayStatus !== 'paid'} />
                     <ReductionCheck booking={booking} seat={seat} onSaved={applyReductionVerification} />
                     <div className="sa-spectator-actions">
                       {booking.subscriberId ? (
@@ -1735,7 +1640,7 @@ const paymentsCollectionLabel = useMemo(() => {
                       ) : (
                         <>
                           <button type="button" onClick={() => setSeatBookingModal({ ...booking, selectedSeat: seat })}>
-                            <CreditCard size={16} aria-hidden="true" /> Gestisci pagamento
+                            <CreditCard size={16} aria-hidden="true" /> Pagamento
                           </button>
                           <button type="button" className="sa-spectator-remove"
                             onClick={() => setRemoveBookingModal({ ...booking, selectedSeat: seat })}>
@@ -1759,30 +1664,15 @@ const paymentsCollectionLabel = useMemo(() => {
 {activeTab === "payments" ? (
   <section className="mx-auto max-w-5xl rounded-[26px] border border-neutral-200 bg-white p-3 shadow-sm md:p-5">
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-[28px] border border-neutral-200 bg-[radial-gradient(circle_at_top_right,_rgba(239,68,68,0.12),_transparent_38%),linear-gradient(180deg,_#ffffff_0%,_#faf7f7_100%)] p-4 sm:p-5">
-        <div className="flex flex-col gap-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[10px] font-extrabold uppercase tracking-[0.22em] text-red-600">
-                Riepilogo pagamenti
-              </div>
-              
-            </div>
-
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-700">
-              <ReceiptText className="h-5 w-5" />
-            </div>
-          </div>
-
-          <div className="rounded-[24px] border border-neutral-200 bg-white p-4 shadow-sm">
-            <div className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-neutral-400">Totale incassato</div>
-            <div className="mt-2 text-3xl font-black leading-none text-neutral-950 sm:text-4xl">
-              {paymentSummary.totalEuro.toFixed(2)} €
-            </div>
-            <RevenueBreakdown summary={paymentSummary} />
-            <p className="mt-2 text-xs font-semibold text-neutral-500">{paymentSummary.paidSeats} posti pagati</p>
-          </div>
-
+      <div className="at-row">
+        <h2>Incasso</h2>
+        <button type="button" className="at-link" disabled={reconciling} onClick={reconcilePayments}>
+          {reconciling ? 'Verifica in corso…' : 'Verifica pagamenti in sospeso'}
+        </button>
+      </div>
+      {receiptsReady ? <RevenueBreakdown summary={paymentSummary} showTotal/> : <p role="status">{cancellationError?'Incasso non disponibile':'Caricamento incassi…'}</p>}
+      <details className="at-fold">
+        <summary>Dettaglio movimenti · {paymentSummary.paidSeats} posti pagati <ChevronDown size={18}/></summary>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <MiniStat compact label="Online" value={`${paymentSummary.onlineEntries} mov.`} />
             <MiniStat compact label="Al botteghino" value={`${paymentSummary.manualEntries} mov.`} />
@@ -1793,142 +1683,45 @@ const paymentsCollectionLabel = useMemo(() => {
             <span className="font-extrabold uppercase tracking-[0.14em] text-neutral-400">Ultimo incasso</span>
             <div className="mt-1 font-black text-neutral-950">{paymentSummary.latestPaidAt ? formatDateTime(paymentSummary.latestPaidAt) : "—"}</div>
           </div>
-        </div>
+      </details>
+
+      <div className="at-search">
+        <label className="sa-spectator-search">
+          <Search size={17} aria-hidden="true"/>
+          <input type="search" aria-label="Cerca pagamento" value={search} onChange={event=>setSearch(event.target.value)}
+            placeholder="Nome, email, telefono o posto"/>
+        </label>
+        <select aria-label="Filtra pagamenti" value={paymentsStatusFilter} onChange={event=>setPaymentsStatusFilter(event.target.value)}>
+          <option value="all">Tutti</option>
+          <option value="paid">Online</option>
+          <option value="manual_paid">Al botteghino</option>
+          <option value="manual_unpaid">Non pagati</option>
+          <option value="accredito">Accrediti</option>
+        </select>
       </div>
-
-      <div className="rounded-[24px] border border-neutral-200 bg-neutral-50 p-3 sm:p-4">
-        <div className="grid gap-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" />
-            <label className="sa-field"><span>Cerca nome, email, telefono, posti</span><input aria-label="Cerca nome, email, telefono, posti"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cerca nome, email, telefono, posti"
-              className="w-full rounded-2xl border border-neutral-200 bg-white py-3 pl-10 pr-4 text-sm text-neutral-950 outline-none focus:border-red-500"
-            /></label>
-          </div>
-
-          <div className="-mx-1 overflow-x-auto px-1">
-            <div className="flex min-w-max gap-2">
-              <ChipButton active={paymentsStatusFilter === "all"} onClick={() => setPaymentsStatusFilter("all")}>
-                Tutti
-              </ChipButton>
-              <ChipButton active={paymentsStatusFilter === "paid"} onClick={() => setPaymentsStatusFilter("paid")}>
-                Online
-              </ChipButton>
-              <ChipButton active={paymentsStatusFilter === "manual_paid"} onClick={() => setPaymentsStatusFilter("manual_paid")}>
-                Al botteghino
-              </ChipButton>
-              <ChipButton active={paymentsStatusFilter === "manual_unpaid"} onClick={() => setPaymentsStatusFilter("manual_unpaid")}>
-                Non pagati
-              </ChipButton>
-              <ChipButton active={paymentsStatusFilter === "accredito"} onClick={() => setPaymentsStatusFilter("accredito")}>
-                Accrediti
-              </ChipButton>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl border border-white bg-white px-3 py-2">
-              <div className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-neutral-400">Movimenti</div>
-              <div className="mt-1 text-sm font-black text-neutral-950">{filteredPaymentTotals.entries}</div>
-            </div>
-            <div className="rounded-2xl border border-white bg-white px-3 py-2">
-              <div className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-neutral-400">Posti</div>
-              <div className="mt-1 text-sm font-black text-neutral-950">{filteredPaymentTotals.seats}</div>
-            </div>
-            <div className="rounded-2xl border border-white bg-white px-3 py-2">
-              <div className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-neutral-400">Totale</div>
-              <div className="mt-1 text-sm font-black text-neutral-950">{filteredPaymentTotals.totalEuro.toFixed(2)} €</div>
-            </div>
-          </div>
-        </div>
+      <div className="at-row">
+        <span>{filteredPaymentTotals.entries} movimenti · {filteredPaymentTotals.seats} posti</span>
+        <strong>{formatEuro(filteredPaymentTotals.totalEuro)}</strong>
       </div>
-
       {filteredPaymentBookings.length ? (
-        <div className="grid gap-3">
-          {filteredPaymentBookings.map((booking) => (
-            <article
-              key={booking.id}
-              className="overflow-hidden rounded-[22px] border border-neutral-200 bg-[linear-gradient(180deg,_#ffffff_0%,_#fafafa_100%)] p-3 shadow-sm transition hover:border-red-200 sm:rounded-[24px] sm:p-4"
-            >
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="min-w-0 text-base font-black text-neutral-950">
-                        {booking.displayFirstName || "—"} {booking.displayLastName || ""}
-                      </h3>
-
-                      <span
-                        className={`inline-flex max-w-full items-center rounded-full border px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-[0.12em] ${
-                          booking.displayAccredito
-                            ? getAccreditoBadgeClasses()
-                            : getPaymentBadgeClasses(booking.displayStatus)
-                        }`}
-                      >
-                        {getPaymentLabel(booking)}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 grid gap-1.5 text-xs text-neutral-600 sm:text-sm">
-                      <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-                        <span className="font-semibold text-neutral-500">Telefono:</span>
-                        <span className="break-all">{booking.displayPhone || "Non disponibile"}</span>
-                      </div>
-
-                      <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-                        <span className="font-semibold text-neutral-500">Email:</span>
-                        <span className="break-all">{booking.displayEmail || "Non disponibile"}</span>
-                      </div>
-
-                      <div className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
-                        <span className="font-semibold text-neutral-500">Prenotato da:</span>
-                        <span className="break-all">{booking.displayBookedBy || "—"}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 sm:min-w-[190px] sm:grid-cols-1">
-                    <div className="rounded-[18px] border border-neutral-200 bg-neutral-50 px-3 py-2.5">
-                      <div className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-neutral-400">Importo</div>
-                      <div className="mt-1 text-sm font-black text-neutral-950">
-                        {booking.displayAccredito
-                          ? "Accredito"
-                          : booking.displayPaid
-                          ? `${Number(booking.displayAmountEuro || 0).toFixed(2)} €`
-                          : "Da incassare"}
-                      </div>
-                    </div>
-
-                    <div className="rounded-[18px] border border-neutral-200 bg-neutral-50 px-3 py-2.5">
-                      <div className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-neutral-400">Data / Ora</div>
-                      <div className="mt-1 text-xs font-black leading-snug text-neutral-950 sm:text-sm">
-                        {formatDateTime(booking.createdAt)}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="rounded-[18px] border border-neutral-200 bg-neutral-50 p-3">
-                  <div className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-neutral-400">Posti</div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {(booking.seats || []).length ? (
-                      booking.seats.map((seat) => (
-                        <span
-                          key={`${booking.id}-${seat}`}
-                          className="inline-flex min-h-7 items-center rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold leading-none text-red-700"
-                        >
-                          {seat}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="text-sm text-neutral-500">-</span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </article>
+        <div>
+          {filteredPaymentBookings.map(booking=>(
+            <details className="at-movement" key={booking.id}>
+              <summary>
+                <span>
+                  <strong>{booking.displayFirstName} {booking.displayLastName}</strong>
+                  <small>{getPaymentLabel(booking)} · {booking.seats.join(', ') || '—'}</small>
+                </span>
+                {booking.displayPaid && !booking.displayAccredito && !booking.subscriberId && <strong>{formatEuro(booking.displayAmountEuro || 0)}</strong>}
+                <ChevronDown size={18}/>
+              </summary>
+              <dl>
+                <div><dt>Data e ora</dt><dd>{formatDateTime(booking.createdAt)}</dd></div>
+                {booking.displayPhone && <div><dt>Telefono</dt><dd>{booking.displayPhone}</dd></div>}
+                {booking.displayEmail && <div><dt>Email</dt><dd>{booking.displayEmail}</dd></div>}
+                {booking.displayBookedBy && <div><dt>Prenotato da</dt><dd>{sourceLabel(booking)}</dd></div>}
+              </dl>
+            </details>
           ))}
         </div>
       ) : (
@@ -1950,8 +1743,14 @@ const paymentsCollectionLabel = useMemo(() => {
 
 {activeTab === 'attendance' && dataLoaded.bookings && <CashAttendancePanel key={selectedShow.id} show={selectedShow} bookings={sortedShowBookings} />}
 {activeTab === 'attendance' && !dataLoaded.bookings && <p role="status">Caricamento prenotazioni…</p>}
-{activeTab === "sms" && <ShowReminderPanel key={`reminder-${selectedShow.id}`} show={selectedShow} bookings={sortedShowBookings} />}
-{activeTab === "sms" && <ManualSmsPanel key={`manual-sms-${selectedShow.id}`} show={selectedShow} bookings={sortedShowBookings} />}
+{activeTab === "sms" && <div className="at-messaging">
+  <div className="at-switch" role="group" aria-label="Tipo di messaggio">
+    <button aria-pressed={!singleMessage} onClick={()=>setSingleMessage(false)}>Promemoria</button>
+    <button aria-pressed={singleMessage} onClick={()=>setSingleMessage(true)}>SMS singolo</button>
+  </div>
+  <div hidden={singleMessage}><ShowReminderPanel key={selectedShow.id} show={selectedShow} bookings={sortedShowBookings}/></div>
+  <div hidden={!singleMessage}><ManualSmsPanel key={selectedShow.id} show={selectedShow} bookings={sortedShowBookings}/></div>
+</div>}
   </>
 ) : null}
         {seatBookingModal ? (
@@ -2157,4 +1956,14 @@ const paymentsCollectionLabel = useMemo(() => {
       </AdminShell>
     </AdminLoginGate>
   );
+}
+function getPaymentTone(booking) {
+  if (!booking) return "border-neutral-200 bg-neutral-50 text-neutral-700";
+  if (booking.displayStatus === "paid") {
+    return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  }
+  if (booking.displayStatus === "manual_paid") {
+    return "border-sky-200 bg-sky-50 text-sky-700";
+  }
+  return "border-red-200 bg-red-50 text-red-700";
 }

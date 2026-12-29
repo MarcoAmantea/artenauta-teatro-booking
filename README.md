@@ -24,6 +24,38 @@ Occorrono la CLI Firebase e Java 21 per il simulatore Firestore.
 4. Riavvia Vite e accedi su `/admin` con `admin@artenauta.example` e la password temporanea. Usa le prenotazioni in cassa per la prova senza Stripe. Gli invii automatici sono spenti finché `ENABLE_EMAILS` non è impostato esplicitamente a `true` sul server.
 
 
+## Aggiungere un amministratore
+
+Il pannello è su [botteghino.artenautateatro.it/admin](https://botteghino.artenautateatro.it/admin). Concedi il ruolo solo a chi deve gestire l’intera piattaforma. Se una persona deve solo registrare pagamenti e ritiri, usa **Impostazioni → Accessi al Botteghino Diana** nel pannello.
+
+### Crea un account personale
+
+1. Apri [Firebase Authentication → Utenti](https://console.firebase.google.com/project/artenauta-teatro/authentication/users) nel progetto **artenauta-teatro** e scegli **Aggiungi utente**.
+2. Inserisci l’email della persona e una password casuale univoca. Dal menu dell’utente puoi inviare il [link di reimpostazione della password](https://firebase.google.com/docs/auth/web/manage-users#send_a_password_reset_email) per far scegliere la password alla persona. Se l’account esiste già, controllane la titolarità prima di concedere i privilegi.
+3. Copia l’**UID** dalla riga dell’account. È l’identificativo che il comando confronterà con l’email. La creazione dell’account da sola non assegna il [ruolo amministratore](https://firebase.google.com/docs/auth/admin/custom-claims).
+
+### Configura il computer se necessario
+
+Il comando usa le dipendenze in `functions` e le credenziali Google locali (Application Default Credentials). Se sono già configurate per un account di servizio autorizzato, passa alla sezione successiva. Le credenziali del pannello e l’accesso alla CLI Firebase da soli non bastano.
+
+Un’opzione senza scaricare chiavi private è usare un [account di servizio dedicato](https://console.cloud.google.com/iam-admin/serviceaccounts?project=artenauta-teatro). Chi amministra Google Cloud deve abilitare l’API IAM Service Account Credentials e concedere all’account di servizio i [permessi](https://docs.cloud.google.com/iam/docs/roles-permissions/firebaseauth) `firebaseauth.users.get` e `firebaseauth.users.update` sul progetto. Il tuo account Google deve avere il ruolo **Service Account Token Creator** su quell’account di servizio. Questi permessi servono a chi esegue il comando, non alla persona che userà il pannello.
+
+In PowerShell sostituisci `EMAIL_ACCOUNT_DI_SERVIZIO` con l’indirizzo dell’account di servizio e segui la procedura di [autenticazione Google Cloud](https://docs.cloud.google.com/docs/authentication/set-up-adc-local-dev-environment#sa-impersonation). Il comando aggiorna le credenziali predefinite locali di Google.
+
+```powershell
+gcloud.cmd auth application-default login --impersonate-service-account=EMAIL_ACCOUNT_DI_SERVIZIO
+```
+
+### Abilita il ruolo
+
+Apri PowerShell nella cartella `artenauta-teatro-booking` ed esegui il comando seguente.
+
+```powershell
+node .\scripts\abilita-admin.cjs
+```
+
+Incolla l’UID, inserisci l’email e controlla i dati mostrati. Scrivi `ABILITA` solo se corrispondono alla persona giusta. Qualsiasi altra risposta annulla l’operazione. Il comando usa il progetto **artenauta-teatro**, mantiene gli altri ruoli e non chiede la password. Dopo la conferma, la persona può accedere a `/admin`. Se aveva già una sessione aperta deve uscire e rientrare.
+
 ## App Botteghino Diana
 
 L’app ha un ingresso dedicato su `/botteghino/` e condivide le prenotazioni con il pannello Artenauta. È installabile dal browser quando il sito è servito via HTTPS. Per registrare un pagamento o un ritiro serve una connessione attiva.

@@ -3,7 +3,7 @@ import { isAuditorium } from '../lib/venues.mjs';
 import { configured } from '../lib/firebase';
 import { publicUrl } from '../lib/brand.mjs';
 import { watchRows, invoke } from '../lib/backend';
-import { AlertTriangle, ArrowLeft, ArrowRight, MessageCircle, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, MessageCircle, Sparkles, Armchair, X, CalendarDays, MapPin } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import SeatMap from '../components/SeatMap';
@@ -15,6 +15,12 @@ import bookingPolicy from '../../functions/booking-policy.json';
 import MusicControl from '../components/Soundtrack';
 import SeatTariffPicker from '../components/SeatTariffPicker';
 import {bookingBaseTotal, hasReductions, minimumPrice, reductionTopUp, selectedTariffs} from '../lib/tariffs';
+
+function revealSection(section) {
+  if (!section) return;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  section.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'start' });
+}
 
 function normalizeSeatToken(value) {
   return String(value || '').trim().toUpperCase().replace(/\s+/g, '');
@@ -93,7 +99,12 @@ export default function PublicBookingPage({ soundtrack }) {
     phone: '',
   });
   const formSectionRef = useRef(null);
+  const choiceRef = useRef(null);
   const checkoutAttempt = useRef(null);
+
+  useEffect(() => {
+    if (selectionMode) revealSection(choiceRef.current);
+  }, [selectionMode]);
 
   useEffect(() => {
     setShowsLoading(true);
@@ -227,7 +238,8 @@ export default function PublicBookingPage({ soundtrack }) {
   }, [availability]);
 
   const scrollToFormSection = useCallback(() => {
-    formSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    revealSection(formSectionRef.current);
+    formSectionRef.current?.focus({preventScroll:true});
   }, []);
 
   const unavailableSeats = useMemo(() => new Set([...reservedSeats, ...lockedSeats]), [reservedSeats, lockedSeats]);
@@ -450,10 +462,10 @@ export default function PublicBookingPage({ soundtrack }) {
     <div className="booking-page mx-auto w-full max-w-5xl px-3 pt-2 sm:px-4 sm:pb-8 lg:px-5">
       <section className="booking-layout py-1 sm:py-2">
         <header className="booking-hero sa-booking-heading">
-          <div className="sa-booking-topline"><span>Scegli i posti</span><div className="ar-booking-actions"><div className="ar-booking-music"><MusicControl soundtrack={soundtrack} /></div><button type="button" onClick={() => navigate('/home')} aria-label="Chiudi prenotazione">×</button></div></div>
+          <div className="sa-booking-topline"><span>Scegli i posti</span><div className="ar-booking-actions"><div className="ar-booking-music"><MusicControl soundtrack={soundtrack} /></div><button type="button" onClick={() => navigate('/home')} aria-label="Chiudi prenotazione"><X size={21} /></button></div></div>
           <h1>{selectedShow.titolo}</h1>
-          <p className="sa-booking-venue">{isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow.luogo || 'Teatro Comunale Diana'}</p>
-          <div className="sa-booking-session"><strong>{formatDateTimeLabel(selectedShow.data)}</strong><button type="button" onClick={() => {
+          <p className="sa-booking-venue"><MapPin size={16} aria-hidden="true" />{isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow.luogo || 'Teatro Comunale Diana'}</p>
+          <div className="sa-booking-session"><strong><CalendarDays size={16} aria-hidden="true" />{formatDateTimeLabel(selectedShow.data)}</strong><button type="button" onClick={() => {
             // The home page resolves the category from the full programme.
             navigate('/home?repliche=' + encodeURIComponent(selectedShow.id));
           }}>Cambia data</button></div>
@@ -483,10 +495,11 @@ export default function PublicBookingPage({ soundtrack }) {
           </div>
         ) : null}
 
-        <section className="sa-seat-choice" aria-labelledby="seat-choice-title">
+        <section ref={choiceRef} className="sa-seat-choice" aria-labelledby="seat-choice-title">
+          <h2 id="seat-choice-title">Come vuoi scegliere i posti?</h2>
           <div className="sa-choice-options" role="group" aria-label="Modalità di scelta dei posti">
             <button type="button" aria-pressed={selectionMode === 'best'} onClick={() => {setSelectionMode('best'); setMessage('');}}><Sparkles size={22} /><span><strong>Posti migliori</strong><small>Li scegliamo noi per te</small></span></button>
-            <button type="button" aria-pressed={selectionMode === 'map'} onClick={() => {setSelectionMode('map'); setMessage('');}}><span aria-hidden="true" className="sa-map-choice-icon">▦</span><span><strong>Scelta in pianta</strong><small>Scegli dove sederti</small></span></button>
+            <button type="button" aria-pressed={selectionMode === 'map'} onClick={() => {setSelectionMode('map'); setMessage('');}}><Armchair size={23} aria-hidden="true" /><span><strong>Scelta in pianta</strong><small>Scegli dove sederti</small></span></button>
           </div>
           {selectionMode && !availabilityReady && <p role="status">{availabilityError ? 'Non riusciamo a verificare i posti. Riprova.' : 'Verifica dei posti disponibili…'}{availabilityError && <button type="button" className="sa-other-dates" onClick={() => window.location.reload()}>Riprova</button>}</p>}
           {selectionMode === 'best' && <div className="sa-best-panel">
@@ -522,7 +535,7 @@ export default function PublicBookingPage({ soundtrack }) {
         </div>}
 
         <div hidden={selectionMode !== 'map'} className="sa-mobile-selected" aria-live="polite"><span>{effectiveSelectedSeats.length ? 'I tuoi posti' : 'Seleziona un posto sulla mappa'}</span>{effectiveSelectedSeats.map(seat => <button type="button" key={seat} onClick={() => toggleSeat(seat)} aria-label={`Rimuovi posto ${seat}`}>{seat} ×</button>)}</div>
-        <section hidden={!selectionMode} ref={formSectionRef} className="booking-form mt-3 rounded-[22px] border border-neutral-200 bg-neutral-50 p-3 sm:p-4">
+        <section hidden={!selectionMode} ref={formSectionRef} tabIndex={-1} aria-label="I tuoi dati" className="booking-form mt-3 rounded-[22px] border border-neutral-200 bg-neutral-50 p-3 sm:p-4">
           <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h2 className="text-lg font-black text-black sm:text-xl">I tuoi dati</h2>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Activity, ArrowUpRight, Bell, CalendarDays, Check, ChevronRight, Copy, CreditCard, LayoutDashboard, LogOut, MessageSquare, Radio, Search, Sparkles, Theater, Ticket, Users, X } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { ChevronDown, Plus, CalendarDays, ChevronRight, Copy, CreditCard, Theater, Ticket, Users } from "lucide-react";
+import {hasOfficialSeatMap} from "../lib/seatMaps";
 import { priceToCents } from "../lib/showPrice.mjs";
 import { saveShow } from "../lib/backend";
 import AdminSeatMap from "./AdminSeatMap";
@@ -49,45 +50,105 @@ export function TicketBreakdown({ summary }) {
   );
 }
 
-function Stat({ label, value, detail, icon: Icon, tone, children }) {
+function Trend({bookings}) {
   const reduced = useReducedMotion();
-  return <motion.article className={`sa-stat ${tone || ""}`} initial={reduced ? false : { opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}><div className="sa-stat-label">{label}<Icon size={18} /></div><motion.strong key={value} initial={reduced ? false : { opacity: 0.3, y: 4 }} animate={{ opacity: 1, y: 0 }}>{value}</motion.strong>{detail && <small>{detail}</small>}{children}</motion.article>;
-}
-export function DashboardOverview({ show, shows, bookings, map, occupied, occupiedSeatEntries, receiptsReady, adminSeatStates, lockedSeats = /* @__PURE__ */ new Set(), onNavigate, onSeat, loading, paymentSummary }) {
-  const reduced = useReducedMotion();
-  const [days, setDays] = useState(7), [simulation, setSimulation] = useState(false), [tick, setTick] = useState(0);
-  useEffect(() => {
-    if (!simulation) return;
-    const t = setInterval(() => setTick((v) => v + 1), 3500);
-    return () => clearInterval(t);
-  }, [simulation]);
-  useEffect(() => {
-    setSimulation(false);
-    setTick(0);
-  }, [show?.id]);
-  const seats = map.flat().filter((s) => s != null && s !== "").map(String), capacity = seats.length, count = occupied.size, rate = capacity ? Math.round(count / capacity * 100) : 0;
+  const [days, setDays] = useState(7);
   const series = useMemo(() => Array.from({ length: days }, (_, i) => {
     const d = /* @__PURE__ */ new Date();
     d.setDate(d.getDate() - days + 1 + i);
     return { date: d, label: d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" }), value: bookings.filter((b) => dateOf(b.createdAt).toDateString() === d.toDateString()).reduce((s, b) => s + b.seats.length, 0) };
   }), [bookings, days]);
   const max = Math.max(1, ...series.map((p) => p.value)), coords = series.map((p, i) => `${20 + i * 560 / (days - 1)},${140 - p.value / max * 112}`).join(" ");
-  const demoFree = seats.filter((s) => !occupied.has(s) && !lockedSeats.has(s)), held = new Set(simulation && demoFree.length ? [demoFree[tick % demoFree.length]] : []), vip = new Set(simulation ? demoFree.slice(-4) : []);
-  if (loading) return <div className="sa-skeleton-grid" role="status" aria-label="Caricamento dati dashboard">{[1, 2, 3, 4, 5, 6].map((i) => <div key={i} className="sa-skeleton" />)}</div>;
-  return <>
-    <div className="sa-quick-actions" aria-label="Operazioni frequenti"><button onClick={()=>onNavigate("events")}><CalendarDays size={22}/><span><strong>Gestisci spettacoli</strong><small>Crea una data, modifica prezzi e vendite online</small></span><ChevronRight size={20}/></button>
-      <button disabled={!show} onClick={()=>onNavigate('map')}><Theater size={22}/><span><strong>Nuova prenotazione</strong><small>Scegli i posti e inserisci lo spettatore</small></span><ChevronRight size={20}/></button>
-      <button disabled={!show} onClick={()=>onNavigate('bookings')}><Search size={22}/><span><strong>Cerca una prenotazione</strong><small>Controlla i posti e il pagamento</small></span><ChevronRight size={20}/></button>
+  return <section className="sa-panel sa-chart-panel"><div className="sa-panel-heading"><h2>Andamento</h2><select aria-label="Periodo del grafico" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Ultimi 7 giorni</option><option value={30}>Ultimi 30 giorni</option></select></div><div className="sa-chart-total"><strong>{series.reduce((s, p) => s + p.value, 0)}</strong><span>posti prenotati nel periodo</span></div><svg className="sa-chart" viewBox="0 0 600 172" role="img" aria-label={`Posti prenotati giornalieri: ${series.map((p) => `${p.label}: ${p.value}`).join(", ")}`}><defs><linearGradient id="sa-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ff9d8c" stopOpacity=".3" /><stop offset="100%" stopColor="#ff9d8c" stopOpacity="0" /></linearGradient></defs>{[28, 65, 102, 140].map((y) => <line key={y} x1="20" y1={y} x2="580" y2={y} stroke="#ffffff0c" strokeDasharray="4 6" />)}<polygon points={`20,140 ${coords} 580,140`} fill="url(#sa-chart-fill)" /><motion.polyline initial={false} animate={{ points: coords }} transition={{ duration: reduced ? 0 : 0.5 }} fill="none" stroke="#ff9d8c" strokeWidth="3" strokeLinejoin="round" />{series.map((p, i) => <g key={p.label}><circle cx={20 + i * 560 / (days - 1)} cy={140 - p.value / max * 112} r="3" fill="#ffb9ab"><title>{`${p.label}: ${p.value} posti`}</title></circle>{(days === 7 || i % 5 === 0) && <text x={20 + i * 560 / (days - 1)} y="165" textAnchor="middle" fill="#c9bfc4" fontSize="10">{p.label}</text>}</g>)}</svg><div className="sa-chart-caption"><span><i /> Posti per data di prenotazione</span></div></section>;
+}
+
+function RecentBookings({bookings, onSelect, onNavigate}) {
+  return <section className="at-card">
+    <div className="at-row">
+      <h2>Ultime prenotazioni</h2>
+      <button className="at-link" onClick={()=>onNavigate('bookings')}>Tutte <ChevronRight size={16}/></button>
     </div>
-    <div className="sa-stats"><Stat label="Posti prenotati" value={show ? count : "\u2014"} detail={show ? `su ${capacity} posti in sala` : "Seleziona uno spettacolo"} icon={Ticket} /><Stat label="Riempimento sala" value={show ? `${rate}%` : "\u2014"} detail={show ? `${Math.max(0, capacity - count)} posti ancora disponibili` : "In attesa di selezione"} icon={Users} tone="mint" /><Stat label="Incasso registrato" value={show && receiptsReady ? money(paymentSummary.totalEuro) : "—"} icon={CreditCard} tone="violet">{show && receiptsReady && <RevenueBreakdown summary={paymentSummary} />}</Stat><Stat label="Spettacoli in arrivo" value={shows.length} detail="Nel calendario del teatro" icon={CalendarDays} tone="amber" /></div>
-    {show && <TicketBreakdown summary={paymentSummary} />}
-    <details className="sa-dashboard-details"><summary>Statistiche, piantina e attività recenti</summary><div className="sa-overview-grid"><section className="sa-panel sa-chart-panel"><div className="sa-panel-heading"><div><div className="sa-eyebrow">PRENOTAZIONI</div><h2>Andamento prenotazioni</h2></div><select aria-label="Periodo del grafico" value={days} onChange={(e) => setDays(Number(e.target.value))}><option value={7}>Ultimi 7 giorni</option><option value={30}>Ultimi 30 giorni</option></select></div><div className="sa-chart-total"><strong>{series.reduce((s, p) => s + p.value, 0)}</strong><span>posti prenotati nel periodo</span></div><svg className="sa-chart" viewBox="0 0 600 172" role="img" aria-label={`Posti prenotati giornalieri: ${series.map((p) => `${p.label}: ${p.value}`).join(", ")}`}><defs><linearGradient id="sa-chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#ffcc00" stopOpacity=".3" /><stop offset="100%" stopColor="#ffcc00" stopOpacity="0" /></linearGradient></defs>{[28, 65, 102, 140].map((y) => <line key={y} x1="20" y1={y} x2="580" y2={y} stroke="#ffffff0c" strokeDasharray="4 6" />)}<polygon points={`20,140 ${coords} 580,140`} fill="url(#sa-chart-fill)" /><motion.polyline initial={false} animate={{ points: coords }} transition={{ duration: reduced ? 0 : 0.5 }} fill="none" stroke="#ffcc00" strokeWidth="3" strokeLinejoin="round" />{series.map((p, i) => <g key={p.label}><circle cx={20 + i * 560 / (days - 1)} cy={140 - p.value / max * 112} r="3" fill="#ffe680"><title>{`${p.label}: ${p.value} posti`}</title></circle>{(days === 7 || i % 5 === 0) && <text x={20 + i * 560 / (days - 1)} y="165" textAnchor="middle" fill="#9695aa" fontSize="10">{p.label}</text>}</g>)}</svg><div className="sa-chart-caption"><span><i /> Posti per data di prenotazione</span><span>Aggiornamento automatico</span></div></section>
-    <section className="sa-panel sa-occupancy"><div className="sa-eyebrow">DISPONIBILITÀ</div><h2>Posti disponibili</h2><div className="sa-ring" style={{ "--progress": `${show ? rate : 0}%` }}><div><strong>{show ? `${rate}%` : "\u2014"}</strong><span>occupazione</span></div></div><div className="sa-occupancy-bottom"><span><i />Disponibili <b>{show ? Math.max(0, capacity - count) : "\u2014"}</b></span><span><i />Prenotati <b>{show ? count : "\u2014"}</b></span></div></section>
-    <section className="sa-panel sa-room-panel"><div className="sa-panel-heading"><div><div className="sa-eyebrow">SALA E POSTI</div><h2>{show?.titolo || "La tua prossima serata"}</h2></div><button className="sa-text-button" onClick={() => onNavigate("map")} disabled={!show}>Gestisci sala <ArrowUpRight size={16} /></button></div>{show ? <><AdminSeatMap occupiedSeatEntries={occupiedSeatEntries} map={map} adminOccupiedSeats={occupied} adminSeatStates={adminSeatStates} lockedSeats={/* @__PURE__ */ new Set([...lockedSeats, ...held])} vipSeats={/* @__PURE__ */ new Set([...(show.vipSeats || []).map(String), ...vip])} onToggle={(id) => {
-    if (simulation) return;
-    onSeat(id);
-  }} /></> : <div className="sa-empty"><Theater size={42} /><h3>Pronti ad andare in scena?</h3><p>Seleziona uno spettacolo per esplorare la sala e le prenotazioni.</p></div>}</section>
-    <section className="sa-panel sa-recent"><div className="sa-panel-heading"><div><div className="sa-eyebrow">DAL BOTTEGHINO</div><h2>Ultime prenotazioni</h2></div><Activity size={19} /></div>{bookings.slice(0, 5).map((b, i) => <button className="sa-recent-row" key={b.id} onClick={() => onSeat(b.seats[0])}><span className={`sa-person person-${i % 3}`}>{(b.displayFirstName || "?").slice(0, 1)}{b.displayLastName.slice(0, 1)}</span><span><strong>{b.displayFirstName} {b.displayLastName}</strong><small>{b.seats.length} posti · {b.seats.join(", ")}</small></span><span className={`sa-badge ${b.displayPaid ? "paid" : ""}`}>{b.displayAccredito ? "Accredito" : b.displayPaid ? "Pagato" : "Da saldare"}</span></button>)}{!bookings.length && <p className="sa-empty">Nessuna prenotazione per questo spettacolo.</p>}<button className="sa-wide-link" disabled={!show} onClick={() => onNavigate("bookings")}>Tutte le prenotazioni <ChevronRight size={15} /></button><div className="sa-insight"><Sparkles size={19} /><div><strong>Gestisci una prenotazione</strong><p>Seleziona un posto per accedere ai dettagli e al pagamento.</p></div></div></section></div></details>
+    {bookings.slice(0,5).map(b=>{
+      const paid = b.subscriberId || b.displayAccredito || b.displayPaid;
+      return <button className="at-recent" key={b.id} onClick={()=>onSelect(b)}>
+        <span className="at-initials" aria-hidden="true">{b.displayFirstName[0]}{b.displayLastName[0]}</span>
+        <span>
+          <strong>{[b.displayFirstName,b.displayLastName].filter(Boolean).join(' ') || 'Senza nome'}</strong>
+          <small>{b.seats.length===1?'Posto':'Posti'} {b.seats.join(', ')}</small>
+        </span>
+        <span className="at-paid" data-paid={!!paid}>
+          {b.subscriberId?'Abbonato':b.displayAccredito?'Accredito':b.displayPaid?'Pagato':'Da pagare'}
+        </span>
+        <ChevronRight size={16}/>
+      </button>;
+    })}
+    {!bookings.length && <p className="at-empty">Nessuna prenotazione per questa data.</p>}
+  </section>;
+}
+
+function Calendar({shows, show, onSelect, onNavigate, saving}) {
+  const others=shows.filter(item=>item.id!==show.id);
+  return <section className="at-card">
+    <div className="at-row">
+      <h2>Altre date</h2>
+      <button className="at-link" onClick={()=>onNavigate('events')}>Gestisci <ChevronRight size={16}/></button>
+    </div>
+    {others.slice(0,4).map(item=>{
+      const date=dateOf(item.data);
+      const format=options=>date.toLocaleString('it-IT',{timeZone:'Europe/Rome',...options});
+      return <button key={item.id} className="at-date" disabled={saving} onClick={()=>onSelect(item.id)}>
+        <span className="at-calendar">{format({day:'2-digit'})}<small>{format({month:'short'})}</small></span>
+        <span><strong>{item.titolo}</strong><small>{format({weekday:'long',hour:'2-digit',minute:'2-digit'})}</small></span>
+        <ChevronRight size={16}/>
+      </button>;
+    })}
+    {!others.length && <p className="at-empty">Nessun’altra data in programma.</p>}
+  </section>;
+}
+
+export function DashboardOverview({show, shows, bookings, map, occupiedSeatEntries, receiptsReady,
+  adminSeatStates, lockedSeats, onNavigate, onSeat, loading, paymentSummary, free, onSelect, saving,
+  onBooking, error, availabilityReady}) {
+  if (loading && !error) return <div className="sa-skeleton" role="status" aria-label="Caricamento riepilogo"/>;
+  if (error) return <p role="alert" className="at-card">Dati non disponibili. Verifica la connessione e ricarica la pagina.</p>;
+  if (!show) return <div className="at-card">
+    <p className="at-empty">Nessuno spettacolo in programma.</p>
+    <button className="at-primary" onClick={()=>onNavigate('events')}><Plus size={18}/>Aggiungi spettacolo</button>
+  </div>;
+  const official = hasOfficialSeatMap(show);
+  const capacity = map.flat().filter(Boolean).length;
+  const count = paymentSummary.totalSeats;
+  const rate = capacity ? Math.round(count / capacity * 100) : 0;
+  return <>
+    <dl className="at-figures">
+      <div>
+        <dt><Ticket/>Prenotati</dt>
+        <dd>{count} {official&&<small>/ {capacity}</small>}</dd>
+        {official&&<progress value={count} max={capacity} aria-label={'Sala occupata al '+rate+'%'}/>}
+      </div>
+      <div><dt><Theater/>Posti liberi</dt><dd>{official && availabilityReady ? free : '—'}</dd></div>
+      <div><dt><Users/>Da pagare</dt><dd>{paymentSummary.unpaidSeats} <small>{paymentSummary.unpaidSeats===1?'posto':'posti'}</small></dd></div>
+      <div><dt><CreditCard/>Incasso</dt><dd>{receiptsReady ? money(paymentSummary.totalEuro) : '—'}</dd></div>
+    </dl>
+    <div className="at-columns">
+      <RecentBookings bookings={bookings} onSelect={onBooking} onNavigate={onNavigate}/>
+      <Calendar shows={shows} show={show} onSelect={onSelect} saving={saving} onNavigate={onNavigate}/>
+    </div>
+    <details className="at-fold">
+      <summary>Biglietti e incassi <ChevronDown size={18}/></summary>
+      <TicketBreakdown summary={paymentSummary}/>
+      {receiptsReady && <RevenueBreakdown summary={paymentSummary}/>}
+    </details>
+    <details className="at-fold">
+      <summary>Andamento prenotazioni <ChevronDown size={18}/></summary>
+      <Trend bookings={bookings}/>
+    </details>
+    {official && <details className="at-fold">
+      <summary>Piantina della sala <ChevronDown size={18}/></summary>
+      <AdminSeatMap occupiedSeatEntries={occupiedSeatEntries} map={map} adminOccupiedSeats={new Set(occupiedSeatEntries.keys())}
+        adminSeatStates={adminSeatStates} lockedSeats={lockedSeats} vipSeats={new Set((show.vipSeats || []).map(String))}
+        onToggle={onSeat}/>
+    </details>}
   </>;
 }
 const inputDate = (value) => {

@@ -113,15 +113,15 @@ export default function SubscriberPanel({show,shows,occupied,occupiedSeatEntries
         return {summary:['Posti assegnati: '+count,...failures].join('\n')};
       }});
   }
-  return <section className="sa-panel ma-members">{modal&&<AdminSaveModal state={modal} onConfirm={perform} onClose={()=>setModal(null)}/>}<header><h2>Abbonati · {venue.city}</h2><button onClick={()=>{setActiveId('');setEditor('new');}}>Nuovo abbonato</button></header>
-    <p>Registra ogni persona una volta. Il posto abituale è una preferenza: per riservarlo, scegli una data e conferma l’assegnazione.</p>
+  return <section className="sa-panel ma-members">{modal&&<AdminSaveModal state={modal} onConfirm={perform} onClose={()=>setModal(null)}/>}<header><h2>{show ? subscriberSeats.size+' posti assegnati' : 'Elenco abbonati'}</h2><button onClick={()=>{setActiveId('');setEditor('new');}}>Nuovo abbonato</button></header>
+    <p>Per riservare il posto abituale, conferma l’assegnazione.</p>
     {editor&&<ProfileForm key={editor.id||'new'} member={editor==='new'?null:editor} venue={venue} onClose={close} confirm={confirm} onRemove={remove}/>}
     {error&&<p role="alert">{error}</p>}
-    {show?<><h3>{show.titolo}</h3><p>{when.format(showTime(show))} · {subscriberSeats.size} posti abbonati su questa data</p></>:<p>Seleziona uno spettacolo per assegnare i posti.</p>}
+    {!show && <p>Seleziona uno spettacolo per assegnare i posti.</p>}
     {eligible.length>0&&<button disabled={!ready||!loaded} onClick={assignUsual}>Assegna posti abituali ({eligible.length})</button>}
     {member&&show&&<Allocation occupiedSeatEntries={occupiedSeatEntries} key={show.id+member.id} member={member} show={show} occupied={occupied} locked={locked} adminSeatStates={adminSeatStates} ready={ready&&loaded} onClose={close} confirm={confirm}/>}
     <label>Cerca abbonato<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Cognome o nome"/></label>
-    {!loaded&&!error&&<p>Caricamento abbonati…</p>}{loaded&&!visible.length&&<p>{members.length?'Nessun abbonato trovato.':'Aggiungi il primo abbonato del teatro.'}</p>}
+    {!loaded&&!error&&<p>Caricamento abbonati…</p>}{loaded&&!visible.length&&<p>{members.length?'Nessun abbonato trovato.':'Nessun abbonato registrato.'}</p>}
     <ul>{visible.map(m=>{const a=show&&assigned(m,show);return <li key={m.id}><div><strong>{label(m)}</strong><p>{!m.active?'Sospeso · ':''}{a?<><Star size={14}/> Posto {a[1].seat} · {when.format(a[1].dateMs)}</>:m.preferredSeat?'Posto abituale '+m.preferredSeat:'Senza posto abituale'}</p></div><div className="ma-member-actions"><button disabled={!show||!ready||(!m.active&&!a)} onClick={()=>{setEditor(null);setActiveId(m.id);}}>{a?(a[0]===show.id?'Gestisci posto':'Sposta su questa replica'):'Assegna posto'}</button><button onClick={()=>{setActiveId('');setEditor(m);}}>Gestisci scheda</button></div></li>;})}</ul>
   </section>;
 }

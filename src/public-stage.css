@@ -1,0 +1,476 @@
+/* Type and stage photography from the company's institutional site. */
+@font-face {
+  font-family: "DM Sans";
+  src: url("/scena/dm-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/scena/instrument-serif.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  src: url("/scena/instrument-serif-italic.woff2") format("woff2");
+  font-style: italic;
+  font-display: swap;
+}
+.cinematic-public {
+  --cinema-bg: #100e10;
+  --cinema-panel: #1c191b;
+  --cinema-line: #ffffff29;
+  --cinema-text: #fff8f1;
+  --cinema-muted: #c9c1be;
+  --stage-warm: #f5cca1;
+  --stage-red: #be1232;
+  --display: "Instrument Serif", Georgia, serif;
+  --gutter: max(6vw, (100% - 1320px) / 2);
+  background: var(--cinema-bg);
+  color: var(--cinema-text);
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+}
+.cinematic-public :is(button, a, input, select, summary):focus-visible {
+  outline: 2px solid var(--stage-warm);
+  outline-offset: 3px;
+}
+.ar-kicker {
+  display:flex;
+  align-items:center;
+  gap:14px;
+  color:var(--stage-warm);
+  text-transform:uppercase;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:.2em;
+}
+.ar-kicker::before { content:""; width:42px; height:1px; background:currentColor; }
+.ar-scenes, .ar-scenes-count { display:flex; align-items:center; gap:10px; }
+.ar-scenes-count { font-size:13px; font-variant-numeric:tabular-nums; margin-right:12px; }
+.ar-scenes-count i { width:clamp(36px,6vw,96px); height:1px; background:#fff8; }
+.ar-scenes button {
+  display:grid;
+  place-items:center;
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  border:1px solid #fff6;
+  background:#100e1040;
+}
+.ar-scenes button:hover { color:var(--cinema-bg); background:var(--cinema-text); }
+.ar-scenes button:active { transform:scale(.94); }
+@keyframes ar-reveal {
+  from { opacity:0; transform:translateY(14px); }
+  to { opacity:1; transform:translateY(0); }
+}
+@media (max-width:767px) {
+  .cinematic-public { --gutter:clamp(18px,5vw,32px); }
+  .ar-kicker { font-size:10px; gap:10px; }
+  .ar-kicker::before { width:30px; }
+  .ar-scenes button { width:44px; height:44px; }
+  .ar-scenes-count { font-size:12px; gap:7px; margin-right:4px; }
+}
+
+/* Navigation and featured performance */
+.cinematic-public { --nav-height:76px; }
+.cinematic-public .sa-nav {
+  min-height:var(--nav-height);
+  padding:6px var(--gutter);
+  background:#100e10f5;
+  border-color:var(--cinema-line);
+}
+.sa-nav .sa-links a:hover { text-decoration-color:var(--stage-warm); }
+.sa-nav .sa-links { font-weight:500; }
+.cinematic-public .ar-demo-banner { padding:5px; font-size:12px; line-height:18px; }
+.ar-demo-banner + main { --demo-height:28px; }
+.sa-hero {
+  position:relative;
+  display:grid;
+  grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);
+  grid-template-rows:1fr auto auto;
+  gap:clamp(12px,2.4svh,26px) min(4vw,64px);
+  min-height:calc(100vh - var(--nav-height) - var(--demo-height,0px));
+  min-height:calc(100dvh - var(--nav-height) - var(--demo-height,0px));
+  padding:clamp(20px,5svh,64px) var(--gutter) max(16px,env(safe-area-inset-bottom));
+  background:
+    linear-gradient(0deg,#100e10,transparent 35%),
+    linear-gradient(90deg,#0b0a0c 32%,#0b0a0cec 48%,#0b0a0c88),
+    url('/scena/sipario.webp') right center / 68% 100% no-repeat #0b0a0c;
+}
+.ar-programme-cue {
+  grid-area:3 / 1 / 4 / -1;
+  place-self:end center;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:2px;
+  min-height:48px;
+  padding-inline:16px;
+  color:var(--stage-warm);
+  font-size:14px;
+  font-weight:600;
+}
+.ar-programme-cue:hover { color:var(--cinema-text); }
+@media (prefers-reduced-motion:no-preference) {
+  .ar-programme-cue svg { animation:ar-invite 1.55s ease-in-out .7s 3; }
+  @keyframes ar-invite {
+    0%, 70%, 100% { transform:translateY(0); }
+    35% { transform:translateY(5px); }
+  }
+}
+/* Artwork has no intrinsic influence on the tracks, even while loading. */
+.sa-hero-art {
+  position:relative;
+  grid-column:2;
+  grid-row:1;
+  isolation:isolate;
+  overflow:hidden;
+  border-radius:12px;
+  background:#151215;
+  box-shadow:0 12px 32px #09040866;
+}
+.sa-hero-art img {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+.sa-hero-art .ar-art-fill {
+  object-fit:cover;
+  filter:blur(22px) brightness(.46);
+  transform:scale(1.2);
+  pointer-events:none;
+}
+.sa-hero .ar-scenes {
+  grid-column:2;
+  grid-row:2;
+  justify-self:center;
+}
+.sa-hero .ar-scenes-count {
+  display:grid;
+  grid-template-columns:2ch auto 2ch;
+  text-align:center;
+  font-variant-numeric:tabular-nums;
+}
+.sa-hero-content {
+  grid-column:1;
+  grid-row:1 / 3;
+  min-width:0;
+  align-self:center;
+  container-type:inline-size;
+}
+.ar-title-stack {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  margin:16px 0 22px;
+}
+.sa-hero .ar-title-stack > * {
+  grid-area:1 / 1;
+  display:grid;
+  align-content:center;
+  font:400 clamp(38px,12.5cqi,86px)/1.04 var(--display);
+  letter-spacing:-.025em;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+}
+.ar-title-stack [aria-hidden=true] { visibility:hidden; pointer-events:none; }
+.sa-hero .ar-title-stack [data-size=short] { font-size:clamp(46px,16cqi,110px); }
+.sa-hero .ar-title-stack [data-size=long] { font-size:clamp(32px,10.5cqi,72px); }
+.sa-hero .ar-title-stack [data-size=extended] { font-size:clamp(26px,8cqi,54px); }
+.sa-meta span, .sa-hero-buttons { display:flex; align-items:center; gap:9px; }
+.sa-meta {
+  display:grid;
+  grid-template-columns:16.8em max-content 1fr;
+  gap:12px 20px;
+  font-size:15px;
+}
+.sa-meta svg { color:var(--stage-warm); flex:none; }
+.sa-hero-buttons { margin-top:28px; flex-wrap:wrap; gap:12px; }
+.sa-hero-buttons > :first-child { width:min(100%,230px); }
+.cinematic-public .sa-button, .sa-home .sa-show-details-button {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:999px;
+  gap:10px;
+  min-height:52px;
+  margin:0;
+  padding:12px 24px;
+  font-weight:700;
+  letter-spacing:normal;
+  font-size:15px;
+}
+.cinematic-public .sa-button, .cinematic-public button.bg-red-600, .sa-home .sa-show-dialog footer button {
+  background:var(--stage-red);
+  color:white;
+}
+.cinematic-public .sa-button:hover, .cinematic-public button.bg-red-600:hover, .sa-home .sa-show-dialog footer button:hover {
+  background:#d2173b;
+}
+.sa-hero .sa-show-details-button { border-color:#fff6; background:#100e106b; }
+.sa-hero .sa-show-details-button:hover { border-color:var(--stage-warm); }
+.cinematic-public .sa-other-dates, .sa-whatsapp-replica { color:var(--stage-warm); font-size:14px; text-decoration-color:#f5cca16b; }
+.sa-other-dates:hover svg { transform:translateX(4px); }
+.sa-other-dates svg, .sa-replica svg { transition:transform .2s ease; }
+.sa-hero .sa-closed-label {
+  display:flex;
+  align-items:center;
+  min-height:52px;
+  font-size:14px;
+  line-height:1.35;
+}
+@container (max-width:660px) {
+  .sa-meta { grid-template-columns:max-content 1fr; font-size:14px; gap:10px 16px; }
+  .sa-meta span:first-child { grid-column:1/-1; }
+}
+@container (max-width:390px) {
+  .sa-hero-buttons { gap:8px; }
+  .sa-hero-buttons :is(.sa-button,.sa-show-details-button) {
+    padding:10px 14px; font-size:14px; gap:7px; min-height:48px;
+  }
+  .sa-hero-buttons > :first-child { width:min(100%,196px); }
+  .sa-hero .sa-closed-label { min-height:48px; }
+}
+@container (max-width:350px) {
+  .sa-meta { font-size:13px; gap:10px; }
+  .sa-meta span { gap:5px; }
+  .sa-hero-buttons :is(.sa-button,.sa-show-details-button) { padding-inline:10px; font-size:13px; }
+  .sa-hero-buttons > :first-child { width:min(100%,175px); }
+  .sa-hero-buttons .sa-button { padding-inline:6px; }
+  .sa-hero .sa-closed-label { font-size:13px; }
+}
+@container (max-width:318px) {
+  .sa-meta { grid-template-columns:minmax(0,1fr); }
+}
+
+
+/* Programme */
+.sa-programme { padding:42px var(--gutter) 64px; scroll-margin-top:var(--nav-height); }
+.sa-section-heading { display:flex; align-items:center; justify-content:space-between; gap:18px; }
+.sa-programme .sa-section-heading h2 {
+  font:400 clamp(48px,5vw,76px)/1.1 var(--display);
+  letter-spacing:-.025em;
+}
+.sa-section-heading h2 em { color:var(--stage-warm); }
+.sa-search { display:flex; align-items:center; gap:12px; padding:0 18px; width:min(100%,330px); border:1px solid #ffffff50; border-radius:99px; }
+.sa-search:focus-within { border-color:var(--stage-warm); }
+.cinematic-public .sa-search input { font-size:16px; background:transparent; min-width:0; flex:1; outline:none; }
+.sa-search input::placeholder { color:var(--cinema-muted); font-size:14px; }
+.sa-tabs { display:flex; gap:30px; border-bottom:1px solid var(--cinema-line); margin:24px 0 16px; }
+.sa-tabs button {
+  color:var(--cinema-muted);
+  font-weight:600;
+  font-size:15px;
+  border-bottom:2px solid transparent;
+  padding:10px 0;
+  min-height:50px;
+}
+.sa-tabs button:hover, .sa-tabs button[aria-pressed=true] { color:var(--stage-warm); border-color:currentColor; }
+.sa-calendar-heading { color:var(--cinema-muted); font-size:14px; margin-bottom:12px; }
+.sa-repertoire-card {
+  display:grid;
+  grid-template-columns:clamp(110px,12vw,165px) minmax(0,1fr) minmax(0,46%);
+  align-items:center;
+  gap:clamp(20px,3vw,46px);
+  padding:28px 0;
+  border-bottom:1px solid var(--cinema-line);
+  scroll-margin-top:90px;
+}
+.sa-repertoire-card:focus-visible { outline:2px solid var(--stage-warm); outline-offset:6px; }
+.sa-card-art { position:relative; aspect-ratio: .71; border-radius:8px; overflow:hidden; background:#080609; }
+.sa-card-art img { width:100%; height:100%; object-fit:contain; }
+.sa-card-art .ar-scene-fallback { object-fit:cover; }
+.sa-genre, .sa-replicas-heading {
+  text-transform:uppercase;
+  letter-spacing:.14em;
+  font-size:11px;
+  font-weight:700;
+  color:var(--stage-warm);
+}
+.sa-card-body h3 { font:400 clamp(32px,3.2vw,52px)/1.04 var(--display); margin:8px 0 12px; overflow-wrap:anywhere; }
+.sa-location, .sa-replicas-heading { display:flex; align-items:center; color:var(--cinema-muted); gap:8px; }
+.sa-location { font-size:14px; }
+.sa-card-body .sa-show-details-button { margin-top:8px; padding:8px 0; min-height:44px; border:none; font-size:14px; }
+.sa-card-body .sa-show-details-button:hover { color:var(--stage-warm); background:transparent; }
+.sa-replicas-heading { margin-bottom:12px; }
+.sa-replicas { display:grid; gap:10px; }
+.sa-replica {
+  display:grid;
+  grid-template-columns:1.55fr 1fr auto 20px;
+  align-items:center;
+  gap:14px;
+  padding:14px 18px;
+  background:var(--cinema-panel);
+  border:1px solid var(--cinema-line);
+  border-radius:12px;
+  min-height:76px;
+  font-variant-numeric:tabular-nums;
+}
+.sa-replica-day { font-size:15px; font-weight:500; }
+.sa-replica-time { font-size:21px; font-weight:700; }
+.sa-replica small { display:block; font-size:12px; font-weight:400; color:var(--cinema-muted); }
+.sa-replica small:empty { display:none; }
+.sa-replica-price { text-align:right; }
+.sa-replica-price strong { font-size:17px; }
+.sa-replica svg { color:var(--stage-warm); }
+a.sa-replica:hover { border-color:var(--stage-warm); background:#2b2223; }
+a.sa-replica:hover svg { transform:translate(2px,-2px); }
+.sa-replica.is-unavailable { grid-template-columns:1fr 1fr; border-style:dashed; }
+.sa-whatsapp-replica { display:inline-block; padding:12px 0; text-decoration:underline; }
+.sa-show-dialog .sa-show-dialog-genre, .sa-show-dialog .sa-show-dialog-poster { color:var(--stage-warm); }
+.sa-home .sa-show-dialog { background:var(--cinema-panel); }
+.sa-home .sa-show-dialog h2 { font:400 clamp(32px,4vw,48px)/1.08 var(--display); letter-spacing:-.02em; }
+@media (prefers-reduced-motion:no-preference) {
+  .ar-title-stack h1 { animation:ar-title-in .24s ease-out; }
+  @keyframes ar-title-in { from { opacity:.4; } }
+  .sa-repertoire-card, .sa-show-dialog[open], .sa-best-result, .booking-map-panel {
+    animation:ar-reveal .4s ease-out backwards;
+  }
+}
+@media (min-width:768px) and (max-width:1023px) {
+  .sa-nav .sa-links { gap:16px; font-size:13px; }
+  .cinematic-public .sa-nav { gap:10px; padding-inline:20px; }
+  .sa-repertoire-card { grid-template-columns:108px minmax(0,1fr) minmax(0,50%); }
+  .sa-replica { gap:10px; padding:12px; }
+}
+@media (max-width:767px) {
+  .cinematic-public { --nav-height:66px; }
+  .cinematic-public .sa-nav { padding-block:4px; }
+  .sa-nav .ar-nav-brand img { height:48px; }
+  .sa-hero {
+    grid-template-columns:minmax(0,1fr) 44px;
+    grid-template-rows:minmax(132px,1fr) auto auto;
+    gap:clamp(16px,4svh,44px) 14px;
+    padding:clamp(16px,3.2svh,36px) var(--gutter) max(12px,env(safe-area-inset-bottom));
+    background:
+      linear-gradient(0deg,#100e10 56%,#100e106b),
+      url('/scena/sipario.webp') center top / 100% auto no-repeat #100e10;
+  }
+  .sa-hero-art { grid-column:1; }
+  .sa-hero .ar-scenes { grid-row:1; flex-direction:column; align-self:center; }
+  .sa-hero .ar-scenes button { background:#100e10c9; color:white; }
+  .sa-hero .ar-scenes-count { display:none; }
+  .sa-hero-content { grid-column:1/-1; grid-row:2; }
+  .ar-title-stack { margin:12px 0 18px; }
+  .sa-hero-buttons { margin-top:22px; }
+  .sa-programme { padding:20px var(--gutter) 40px; }
+  .sa-section-heading { align-items:start; flex-direction:column; }
+  .sa-search { width:100%; }
+  .sa-tabs { gap:10px; justify-content:space-between; margin-top:14px; }
+  .sa-tabs button { font-size:clamp(12px,3.2vw,14px); }
+  .sa-repertoire-card { grid-template-columns:90px minmax(0,1fr); gap:18px; padding:20px 0; }
+  .sa-card-body h3 { margin:6px 0; }
+  .sa-location { font-size:12px; gap:4px; }
+  .sa-card-body .sa-show-details-button { margin-top:0; }
+  .ar-dates { grid-column:1/-1; }
+  .sa-replica { padding:12px; gap:8px; }
+  .sa-replica-day { font-size:14px; }
+  .sa-replica-time { font-size:19px; }
+  .sa-replica-price strong { font-size:15px; }
+}
+
+/* Leave room for booking and the scroll cue on small screens. */
+@media (max-width:767px) and (max-height:700px) {
+  .sa-hero { row-gap:12px; padding-block:12px max(8px,env(safe-area-inset-bottom)); }
+  .ar-title-stack { margin:8px 0 12px; }
+  .sa-hero-buttons { margin-top:14px; }
+  .ar-programme-cue { min-height:44px; font-size:13px; gap:0; }
+}
+@media (orientation:landscape) and (min-width:568px) and (max-height:540px) {
+  .cinematic-public:has(.sa-home) { --nav-height:54px; }
+  .cinematic-public:has(.sa-home) .sa-nav { min-height:var(--nav-height); padding-block:3px; }
+  .sa-home { --gutter:3vw; }
+  .cinematic-public:has(.sa-home) .sa-nav .ar-nav-brand img { height:44px; }
+  .sa-hero {
+    grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);
+    grid-template-rows:1fr auto auto;
+    gap:6px 3vw;
+    padding-block:8px max(6px,env(safe-area-inset-bottom));
+  }
+  .sa-hero-art { grid-area:1 / 2; }
+  .sa-hero-content { grid-area:1 / 1 / 3; }
+  .sa-hero .ar-scenes { grid-area:2 / 2; flex-direction:row; }
+  .sa-hero .ar-scenes-count { display:none; }
+  .sa-hero .ar-scenes button { width:44px; height:44px; }
+  .ar-title-stack { margin:6px 0 10px; }
+  .sa-hero .ar-title-stack > * { font-size:clamp(28px,9cqi,44px); }
+  .sa-hero .ar-title-stack [data-size=short] { font-size:clamp(36px,13cqi,62px); }
+  .sa-hero .ar-title-stack [data-size=long] { font-size:clamp(25px,8cqi,40px); }
+  .sa-hero .ar-title-stack [data-size=extended] { font-size:24px; }
+  .sa-meta { row-gap:5px; }
+  .sa-hero-buttons { margin-top:12px; }
+  .ar-programme-cue { min-height:44px; flex-direction:row; gap:6px; font-size:13px; }
+}
+
+@media (orientation:landscape) and (min-width:568px) and (max-height:360px) {
+  .sa-hero-content .ar-kicker { display:none; }
+  .ar-title-stack { margin-top:0; }
+}
+
+/* Seat selection and checkout. Keep the map's availability colours independent. */
+.cinematic-public .booking-hero.sa-booking-heading {
+  background:linear-gradient(90deg,#181417 10%,#181417ea 48%,#180a0e73), url('/scena/sipario.webp') right 52% / cover;
+  padding:18px 30px 24px;
+  border-radius:14px;
+  border:1px solid var(--cinema-line);
+}
+.booking-hero .sa-booking-topline { color:var(--stage-warm); }
+.booking-hero .ar-booking-actions > button { border-radius:50%; border:1px solid #fff5; background:#0b0a0c80; }
+.cinematic-public .sa-booking-heading h1 {
+  font:400 clamp(44px,5.3vw,72px)/1.04 var(--display);
+  text-transform:none;
+  letter-spacing:-.02em;
+  overflow-wrap:anywhere;
+}
+.booking-hero .sa-booking-venue, .sa-booking-session strong {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  color:var(--cinema-text);
+  font-size:15px;
+}
+.sa-booking-venue svg, .sa-booking-session svg { flex:none; color:var(--stage-warm); }
+.booking-hero .sa-booking-session { justify-content:start; margin:0; gap:0 20px; }
+.sa-booking-session button, .sa-booking-programme { color:var(--stage-warm); }
+.booking-hero .sa-booking-price { display:inline-block; font-size:16px; font-weight:700; color:var(--cinema-text); }
+.sa-booking-programme + .sa-booking-price { margin-left:20px; }
+.booking-page .sa-seat-choice { scroll-margin-top:100px; background:none; padding:0; border:0; margin:20px 0; }
+.cinematic-public .sa-seat-choice h2 { font-size:22px; letter-spacing:-.025em; font-weight:600; }
+.sa-seat-choice .sa-choice-options button { background:var(--cinema-panel); border-radius:12px; padding:22px; gap:16px; }
+.sa-choice-options button > svg { color:var(--stage-warm); flex:none; }
+.sa-choice-options button:hover { border-color:var(--stage-warm); }
+.sa-seat-choice .sa-choice-options button[aria-pressed=true], .booking-page .sa-payment-option:has(input:checked) {
+  background:#311920;
+  border-color:#ec8397;
+  box-shadow:inset 0 0 0 1px #ec8397;
+}
+.sa-seat-choice .sa-choice-options button[aria-pressed=true] > svg { color:#ffb6c4; }
+.booking-form form > .grid { gap:16px; margin-block:20px; }
+.booking-page .diana-map-heading strong { font:400 28px/1.1 var(--display); }
+.sa-seat-choice .sa-best-result { border-color:#c57c8b80; background:#27181d; }
+.sa-seat-choice .sa-best-seats span, .booking-page .sa-mobile-selected button { background:var(--stage-red); }
+.cinematic-public .booking-page .booking-form h2 { color:var(--cinema-text); font-size:24px; }
+.cinematic-public .booking-form input:not([type=checkbox]) { border-color:#ffffff60; border-radius:8px; }
+.cinematic-public .booking-page .booking-form .text-red-600, .cinematic-public .booking-page .booking-form .text-red-700 { color:#ffb1bf; }
+.cinematic-public .booking-dock { background:#171416f5; border-color:var(--cinema-line); }
+.cinematic-public .booking-dock button { border-radius:999px; padding-inline:24px; }
+.cinematic-public .booking-dock button:disabled { background:#494247; color:#e4dbe1; opacity:1; }
+.cinematic-public .ar-footer { background:#171416; }
+.ar-footer::before { height:1px; background:var(--cinema-line); }
+.ar-footer .ar-social a, .ar-footer .ar-back-top { background:transparent; border-color:#ffffff50; }
+.ar-footer .ar-social a:hover, .ar-footer .ar-back-top:hover { border-color:var(--stage-warm); }
+@media (max-width:767px) {
+  .cinematic-public .booking-hero.sa-booking-heading { border-radius:0; border:0; padding:12px var(--gutter) 18px; }
+  .cinematic-public .sa-booking-heading h1 { font-size:40px; }
+  .booking-hero .sa-booking-venue, .sa-booking-session strong { font-size:14px; }
+  .booking-hero .sa-booking-session { gap:0 12px; margin-top:10px; }
+  .booking-hero .sa-booking-price, .sa-booking-programme { font-size:13px; }
+  .sa-booking-programme + .sa-booking-price { margin-left:12px; }
+  .booking-page .sa-seat-choice { scroll-margin-top:16px; margin:26px var(--gutter); }
+  .cinematic-public .booking-page .booking-form { background:transparent; }
+  .cinematic-public .sa-seat-choice h2 { font-size:19px; margin-bottom:15px; }
+  .sa-seat-choice .sa-choice-options button { padding:16px 12px; gap:12px; }
+  .cinematic-public .booking-dock button { min-width:106px; padding-inline:14px; }
+}

@@ -27,7 +27,7 @@ export default function BoxOfficeAccess() {
   return <section className="sa-panel" aria-labelledby="box-office-access">
     <form className="ar-settings-form" onSubmit={save}>
       <h2 id="box-office-access"><KeyRound size={20} aria-hidden="true" /> Accessi al Botteghino Diana</h2>
-      <p>Usa l’indirizzo di un account già creato in Firebase Authentication. Il personale potrà consultare i posti e registrare pagamenti e ritiri.</p>
+      <p>Account Firebase già registrato. Consente di vedere i posti e registrare pagamenti e ritiri.</p>
       <a href="/botteghino/" target="_blank" rel="noopener noreferrer">Apri l’app del botteghino <ExternalLink size={16} aria-hidden="true" /></a>
       <label>Email dell’operatore<input type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} /></label>
       <div className="ar-settings-actions">
