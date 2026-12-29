@@ -34,7 +34,7 @@ async function publishScheduled(db,serverTimestamp,now=Date.now()){
       const feature=entry.kind==='news'&&draft.data.featured===entry.id&&(!draft.data.featuredUntil||Date.parse(draft.data.featuredUntil)>now);
       const candidate={...next,...(feature?{featured:entry.id,featuredUntil:draft.data.featuredUntil||''}:{}),
         items:[published,...next.items.filter(item=>item.id!==entry.id)]};
-      if(candidate.items.length>180||Buffer.byteLength(JSON.stringify(candidate))>limit)continue;
+      if(candidate.items.length+(candidate.archive||[]).reduce((n,p)=>n+p.count,0)>5000||Buffer.byteLength(JSON.stringify(candidate))>limit)continue;
       promoted.add(entry.id);
       next=candidate;
     }
@@ -48,13 +48,17 @@ async function publishScheduled(db,serverTimestamp,now=Date.now()){
     const revision=Math.max(draft.revision,live.revision)+1;
     const updatedAt=serverTimestamp();
     tx.set(collection.doc('history-'+(live.revision%8)),{revision:live.revision,updatedAt,payload:live.payload});
-    tx.set(draftRef,{revision,updatedAt,payload:JSON.stringify({...draft.data,items:updatedDraft})});
+    tx.set(draftRef,{...(draft.layout===4?{layout:4}:{}),revision,updatedAt,payload:JSON.stringify({...draft.data,items:updatedDraft})});
     const pageCovers=Object.values(next.pageCovers||{});
+    // Existing archive pages are immutable. Due entries are promoted into the
+    // main document until the next editorial save repacks them.
+    const retain=(field,values)=>next.archive?[...new Set([...(live[field]||[]),...values])]:values;
     tx.set(publicRef,{
+      ...(live.layout===4?{layout:4,pageIds:live.pageIds||[]}:{}),
       revision,updatedAt,payload:JSON.stringify(next),
-      mediaIds:ids([...next.items,...pageCovers],'cms:',entry=>[entry?.image,entry?.mobileImage,...(entry?.photos||[]).map(photo=>photo.image)]),
-      documentIds:ids(next.items,'doc:',entry=>[entry.document]),
-      videoPaths:ids(next.items,'video:',entry=>[videoPath(entry)])
+      mediaIds:retain('mediaIds',ids([...next.items,...pageCovers],'cms:',entry=>[entry?.image,entry?.mobileImage,...(entry?.photos||[]).map(photo=>photo.image)])),
+      documentIds:retain('documentIds',ids(next.items,'doc:',entry=>[entry.document])),
+      videoPaths:retain('videoPaths',ids(next.items,'video:',entry=>[videoPath(entry)]))
     });
     return promoted.size;
   });

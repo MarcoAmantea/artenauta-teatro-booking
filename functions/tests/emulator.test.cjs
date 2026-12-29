@@ -159,3 +159,24 @@ scenario('rules: editors can manage a draft but never read spectator data',async
   await assertFails(getDoc(doc(editor,'bookingCancellations','fixture')));
   await assertSucceeds(getDoc(doc(visitor,'editoriale','public')));
 });
+
+scenario('rules: pagine private fino alla pubblicazione, immutabili e protette dalle vecchie redazioni',async()=>{
+  const {assertSucceeds,assertFails}=require('@firebase/rules-unit-testing');
+  const {doc,getDoc,setDoc,serverTimestamp}=require('firebase/firestore');
+  const visitor=rulesEnv.unauthenticatedContext().firestore();
+  const editor=rulesEnv.authenticatedContext('writer',{siteEditor:true}).firestore();
+  const id=crypto.randomBytes(32).toString('hex');
+  const page=client=>doc(client,'editorialPages',id);
+  const live=doc(editor,'editoriale','public');
+  const row={payload:'[]',createdAt:serverTimestamp()};
+  await assertFails(setDoc(page(visitor),row));
+  await assertSucceeds(setDoc(page(editor),row));
+  await assertFails(setDoc(page(editor),row));
+  await assertFails(getDoc(page(visitor)));
+  const legacy={payload:'{"version":3,"items":[]}',revision:4,updatedAt:serverTimestamp()};
+  await assertSucceeds(setDoc(live,{...legacy,layout:4,pageIds:[id]}));
+  await assertSucceeds(getDoc(page(visitor)));
+  await assertFails(setDoc(live,legacy));
+  await assertSucceeds(setDoc(live,{...legacy,layout:4,pageIds:[]}));
+  await assertFails(getDoc(page(visitor)));
+});

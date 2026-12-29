@@ -139,3 +139,16 @@ test('controlli a gruppi limitati senza saltare i file successivi',async()=>{
   assert.equal(next.files[0].ref,'cms:extra-6');
   await assert.rejects(remove([...batch.files,...next.files]));
 });
+
+test('protegge immagini e filmati delle pagine archiviate e blocca una pagina mancante',async()=>{
+  const {preview,remove,docs}=fixture();
+  const {files}=await preview();
+  const payload=JSON.stringify([{image:'cms:unused',video:{file:video}}]);
+  const key=require('node:crypto').createHash('sha256').update(payload).digest('hex');
+  docs['editoriale/history-4']=record({archive:[{key}]});
+  await assert.rejects(preview());
+  docs['editorialPages/'+key]={payload};
+  assert.deepEqual((await preview()).files.map(row=>row.ref),['doc:pdf']);
+  await assert.rejects(remove(files),/tornato in uso/);
+  assert.ok(docs['editorialMedia/unused']);
+});

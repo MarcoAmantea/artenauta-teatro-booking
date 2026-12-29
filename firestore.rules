@@ -6,10 +6,13 @@ service cloud.firestore {
       return request.auth != null && (request.auth.token.get('siteEditor', false) == true || isAdmin());
     }
     function validEditorial() {
-      return request.resource.data.keys().hasOnly(['payload','revision','updatedAt','mediaIds','documentIds','videoPaths'])
+      return request.resource.data.keys().hasOnly(['payload','revision','updatedAt','mediaIds','documentIds','videoPaths','layout','pageIds'])
+        && request.resource.data.get('layout', 3) in [3,4]
+        && request.resource.data.get('pageIds', []) is list
+        && request.resource.data.get('pageIds', []).size() <= 600
         && request.resource.data.payload is string && request.resource.data.payload.size() <= 420000
         && request.resource.data.get('mediaIds', []) is list
-        && request.resource.data.get('mediaIds', []).size() <= 1200
+        && request.resource.data.get('mediaIds', []).size() <= 8000
         && request.resource.data.get('documentIds', []) is list
         && request.resource.data.get('documentIds', []).size() <= 180
         && request.resource.data.get('videoPaths', []) is list
@@ -19,8 +22,17 @@ service cloud.firestore {
     }
     match /editoriale/{name} {
       allow get: if name == 'public' || (isSiteEditor() && (name == 'draft' || name.matches('^history-[0-7]$')));
-      allow create, update: if isSiteEditor() && (name in ['public','draft'] || name.matches('^history-[0-7]$')) && validEditorial();
+      allow create, update: if isSiteEditor() && (name in ['public','draft'] || name.matches('^history-[0-7]$')) && validEditorial()
+        && (resource == null || resource.data.get('layout', 3) != 4 || request.resource.data.get('layout', 3) == 4);
       allow list, delete: if false;
+    }
+    match /editorialPages/{id} {
+      allow get: if isSiteEditor() || id in get(/databases/$(database)/documents/editoriale/public).data.get('pageIds', []);
+      allow create: if isSiteEditor() && id.matches('^[a-f0-9]{64}$')
+        && request.resource.data.keys().hasOnly(['payload','createdAt'])
+        && request.resource.data.payload is string && request.resource.data.payload.size() <= 300000
+        && request.resource.data.createdAt == request.time;
+      allow list, update, delete: if false;
     }
     match /editorialMedia/{id} {
       allow get: if isSiteEditor() || resource.data.published == true ||

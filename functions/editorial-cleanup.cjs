@@ -46,6 +46,7 @@ async function inspect(tx,db,expected){
   const snapshots=await tx.getAll(...names.map(name=>db.doc('editoriale/'+name)));
   const used=new Set(),history=new Set();
   let draft;
+  const pages=new Map();
   for(const snap of snapshots){
     if(!snap.exists)continue;
     const fields=snap.data();
@@ -54,6 +55,26 @@ async function inspect(tx,db,expected){
     if(snap.id==='draft')draft={...fields,data};
     const set=snap.id.startsWith('history-')?history:used;
     for(const ref of references(data,fields))set.add(ref);
+    if(data.archive!==undefined){
+      ensure(Array.isArray(data.archive));
+      for(const {key} of data.archive){
+        ensure(typeof key==='string'&&/^[a-f0-9]{64}$/.test(key));
+        if(!pages.has(key)||set===used)pages.set(key,set);
+      }
+    }
+  }
+  // Inspect each distinct page only once across current and historical versions.
+  const keys=[...pages.keys()];
+  for(let offset=0;offset<keys.length;offset+=12){
+    const rows=await tx.getAll(...keys.slice(offset,offset+12).map(key=>db.doc('editorialPages/'+key)));
+    for(const row of rows){
+      ensure(row.exists);
+      const payload=row.data().payload;
+      ensure(require('node:crypto').createHash('sha256').update(payload).digest('hex')===row.id);
+      const items=JSON.parse(payload);
+      ensure(Array.isArray(items));
+      for(const ref of references({items},{}))pages.get(row.id).add(ref);
+    }
   }
   ensure(draft,'Salva la bozza prima di liberare spazio.');
   ensure(draft.revision===expected,'La bozza è cambiata. Ricarica la redazione prima di continuare.');

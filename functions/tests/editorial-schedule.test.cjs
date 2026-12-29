@@ -31,3 +31,19 @@ test('la pubblicazione a orario distingue link, vecchi file e video non pronti',
   assert.ok(JSON.parse(docs.draft.payload).fileIndex);
   assert.equal(await publish(),0);
 });
+
+test('una pubblicazione programmata conserva pagine, allegati e cronologia precedenti',async()=>{
+  const key='b'.repeat(64),archive=[{key,kind:'news',count:34}];
+  const initial={version:3,items:[],archive};
+  const row={revision:12,layout:4,pageIds:[key],mediaIds:['old'],payload:JSON.stringify(initial)};
+  const due={id:'nuova',title:'Scena',kind:'news',image:'cms:new',visible:true,scheduledAt:'2026-03-01T10:00:00Z'};
+  const docs={draft:{...row,payload:JSON.stringify({...initial,items:[due]})},public:row};
+  const db={collection:()=>({doc:name=>name}),runTransaction:run=>run({
+    get:async name=>({exists:!!docs[name],data:()=>docs[name]}),set:(name,value)=>{docs[name]=value;},
+  })};
+  assert.equal(await publishScheduled(db,()=>1,Date.parse(due.scheduledAt)),1);
+  assert.deepEqual(docs.public.pageIds,[key]);
+  assert.deepEqual(docs.public.mediaIds,['old','new']);
+  assert.deepEqual(JSON.parse(docs.public.payload).archive,archive);
+  assert.deepEqual(JSON.parse(docs['history-4'].payload),initial);
+});
