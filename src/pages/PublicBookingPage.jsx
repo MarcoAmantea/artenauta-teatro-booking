@@ -198,7 +198,8 @@ export default function PublicBookingPage({ soundtrack }) {
   const onlineSelectionExceedsLimit = onlineLimitReached || (availability.onlineBookingRemaining !== null && selectedSeats.length > availability.onlineBookingRemaining);
   const onlineUnavailable = availabilityReady && !availabilityError && !bookingClosed && onlineSelectionExceedsLimit;
   const cashAllowed = selectedShow?.modalitaCassa !== 'solo-online';
-  const paymentMethod = cashAllowed ? (onlineUnavailable ? 'cash' : paymentPreference) : 'online';
+  const cashOnly = selectedShow?.modalitaCassa === 'solo-cassa';
+  const paymentMethod = cashOnly ? 'cash' : cashAllowed ? (onlineUnavailable ? 'cash' : paymentPreference) : 'online';
   const paymentBlocked = paymentMethod === 'online' && onlineSelectionExceedsLimit;
   const effectiveSelectedSeats = useMemo(() => selectedSeats.map(normalizeSeatToken), [selectedSeats]);
   const reductions = hasReductions(selectedShow);
@@ -227,15 +228,6 @@ export default function PublicBookingPage({ soundtrack }) {
     if (!count) return 'Nessun posto';
     return count === 1 ? '1 posto' : `${count} posti`;
   }, [effectiveSelectedSeats]);
-
-  const mobileAvailabilityLabel = useMemo(() => {
-    const remaining = availability?.onlineBookingRemaining;
-    if (typeof remaining !== 'number') return '';
-    if (remaining <= 0) return 'Pagamento in cassa disponibile';
-    if (remaining <= 5) return `🔥 Ultimi ${remaining} biglietti online`;
-    if (remaining <= 10) return `Ancora ${remaining} biglietti online`;
-    return `${remaining} biglietti disponibili online`;
-  }, [availability]);
 
   const scrollToFormSection = useCallback(() => {
     revealSection(formSectionRef.current);
@@ -470,7 +462,7 @@ export default function PublicBookingPage({ soundtrack }) {
             navigate('/home?repliche=' + encodeURIComponent(selectedShow.id));
           }}>Cambia data</button></div>
           {programmeLink(selectedShow.id) && <a className="sa-booking-programme" href={programmeLink(selectedShow.id)} target="_blank" rel="noopener">Programma di sala <span aria-hidden="true">↗</span></a>}
-          <p className="sa-booking-price">{reductions && 'Da '}{formatMoney(minimumPrice(selectedShow) / 100)} a posto</p>
+          <p className="sa-booking-price">{reductions && 'Da '}{formatMoney(minimumPrice(selectedShow) / 100)} a posto{cashOnly && ' · Pagamento solo in cassa'}</p>
         </header>
         {bookingClosed ? (
           <div className="mb-4 rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-4">
@@ -575,7 +567,12 @@ export default function PublicBookingPage({ soundtrack }) {
               <InputField label="Telefono" name="phone" value={form.phone} onChange={handleChange} />
             </div>
 
-            <fieldset className="sa-payment-methods">
+            {cashOnly ? (
+              <div className="sa-payment-methods">
+                <strong>Prenota e paga in cassa</strong>
+                <p>Puoi disdire fino a {bookingPolicy.cancellationNoticeHours} ore prima dello spettacolo.</p>
+              </div>
+            ) : <fieldset className="sa-payment-methods">
               <legend>{cashAllowed ? "Come preferisci pagare?" : "Pagamento online"}</legend>
               {cashAllowed && onlineUnavailable && <p className="sa-payment-notice" role="status">{onlineLimitReached ? "I posti acquistabili online sono terminati. Puoi ancora prenotare i posti liberi e pagare in cassa." : `Per il pagamento online ${availability.onlineBookingRemaining === 1 ? "resta 1 posto" : `restano ${availability.onlineBookingRemaining} posti`}. Per il tuo gruppo abbiamo selezionato il pagamento in cassa. Per pagare online, riduci il numero di posti.`}</p>}
               {cashAllowed && !(onlineUnavailable && onlineLimitReached) && <>
@@ -591,7 +588,7 @@ export default function PublicBookingPage({ soundtrack }) {
               {paymentBlocked && <p className="sa-payment-notice" role="status">{cashAllowed
                 ? 'Il limite dei posti acquistabili online non consente questa prenotazione. Riduci il numero di posti oppure scegli il pagamento in cassa.'
                 : onlineLimitReached ? 'I posti acquistabili online sono terminati.' : 'Riduci la selezione ai posti ancora acquistabili online.'}</p>}
-            </fieldset>
+            </fieldset>}
 
             {paymentMethod === 'online' && !paymentBlocked && effectiveSelectedSeats.length > 0 && (
               <dl className="ar-online-totals" aria-label="Riepilogo del pagamento online" aria-live="polite">

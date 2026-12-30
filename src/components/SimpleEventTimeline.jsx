@@ -27,7 +27,7 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
   const prezzoBase=show.prezzoBase??pricingPolicy.defaultFullPriceCents;
   const riduzioniAttive=show.id ? show.riduzioniAttive===true : true;
   const integrazioneRidotti=riduzioniAttive && show.integrazioneRidotti===true;
-  const modalitaCassa=show.modalitaCassa==='solo-online'?'solo-online':'libera';
+  const modalitaCassa=['solo-online','solo-cassa'].includes(show.modalitaCassa)?show.modalitaCassa:'libera';
   const prezzoRidotto=riduzioniAttive ? show.prezzoRidotto??pricingPolicy.defaultReducedPriceCents : null;
   const tariffeRidotte=riduzioniAttive ? show.tariffeRidotte ?? defaultRates(prezzoRidotto) : null;
   const rates=(tariffeRidotte ?? defaultRates()).map(rate=>({...rate,price:priceInput(rate.priceCents)}));
@@ -169,7 +169,7 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
         </span>
        </label>
       )}
-      <small>Gli acquisti online includono 0,50 € in più per biglietto.</small>
+      {draft.cashMode!=='solo-cassa' && <small>Gli acquisti online includono 0,50 € in più per biglietto.</small>}
      </fieldset>
 
      <details className="sa-show-details">
@@ -180,15 +180,16 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
          onChange={event => setDraft({ ...draft, cashMode: event.target.value })}>
          <option value="libera">Online o prenota e paga in cassa</option>
          <option value="solo-online">Solo pagamento online</option>
+         <option value="solo-cassa">Solo prenota e paga in cassa</option>
         </select>
        </label>
-       <label>Limite posti online
+       {draft.cashMode!=='solo-cassa' && <label>Limite posti online
         <input type="number" min="0" step="1" value={draft.limit} placeholder="Nessun limite"
          onChange={event => setDraft({ ...draft, limit: event.target.value })} />
-       </label>
+       </label>}
        <label className="sa-check-line">
         <input type="checkbox" checked={draft.closed} onChange={event => setDraft({ ...draft, closed: event.target.checked })} />
-        Chiudi prenotazioni online
+        Chiudi le prenotazioni dal sito
        </label>
        <label className="sa-check-line">
         <input type="checkbox" checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} />
@@ -291,7 +292,7 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
        <CalendarDays size={20} aria-hidden="true" />
        <span>
         <strong>{show.titolo}</strong>
-        <small>{date(show.data).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Rome'})} · {show.prenotazioniChiuse ? 'Online chiuso' : 'Online aperto'}</small>
+        <small>{date(show.data).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Rome'})} · {show.prenotazioniChiuse ? 'Prenotazioni chiuse' : show.modalitaCassa==='solo-cassa' ? 'Solo in cassa' : show.modalitaCassa==='solo-online' ? 'Solo online' : 'Online e in cassa'}</small>
        </span>
       </div>
       <div className="sa-show-row-actions">

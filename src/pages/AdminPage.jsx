@@ -1315,12 +1315,12 @@ const paymentsCollectionLabel = useMemo(() => {
           else setSeatBookingModal({...booking,selectedSeat:booking.seats[0]});
         }}
       />}
-      {activeTab === 'subscribers' && <SubscriberPanel show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
+      {activeTab === 'subscribers' && <SubscriberPanel connected={connection==='live'} show={selectedShow} shows={futureShows} occupied={new Set([...occupiedSeatSet, ...blockedSeatSet])} adminSeatStates={adminSeatStates} occupiedSeatEntries={occupiedSeatEntries} subscriberSeats={subscriberSeats} locked={lockedSeatSet} ready={hasOfficialSeatMap(selectedShow) && dataLoaded.bookings && connection==='live'}/>}
       {activeTab === 'settings' && <><SiteSettingsPanel /><BoxOfficeAccess /></>}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
           {(activeTab === 'documents' || (inArchive && archiveView==='summary')) && selectedShow && <section className="sa-panel ma-document-center"><h2>Scarica PDF</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong></button></div></section>}
       {activeTab === 'events' && <>{selectedShow&&<details className="at-fold" key={selectedShow.id}>
-        <summary>Gestisci vendite online <ChevronDown size={18}/></summary>
+        <summary>Gestisci prenotazioni dal sito <ChevronDown size={18}/></summary>
         <section className="sa-panel sa-online-policy"><div className="mt-4 flex items-start justify-between gap-3">
 
 
@@ -1334,10 +1334,11 @@ const paymentsCollectionLabel = useMemo(() => {
                     }`}
                   >
                     {showClosed ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                    {started ? "Spettacolo iniziato · online chiuso" : showClosed ? "Riapri prenotazioni online" : "Chiudi prenotazioni online"}
+                    {started ? "Spettacolo iniziato · prenotazioni chiuse" : showClosed ? "Riapri prenotazioni dal sito" : "Chiudi prenotazioni dal sito"}
                   </button>
                 </div>
 
+                {selectedShow.modalitaCassa==='solo-cassa' ? <p>Pagamento solo in cassa</p> :
                 <div className="mt-4 rounded-[20px] border border-neutral-200 bg-white p-3">
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
                     <div>
@@ -1372,7 +1373,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     <MiniStat label="Pagati online" value={String(onlinePaidBookingsCount)} />
                     <MiniStat label="Posti online rimasti" value={onlineBookingRemaining === null ? '∞' : String(onlineBookingRemaining)} />
                   </div>
-                </div>
+                </div>}
 
         </section></details>}
         <SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);navigate('map');}}/>

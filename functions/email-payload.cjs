@@ -52,6 +52,18 @@ function emailParams(b,bookingId,kind,to,show,managementUrl='') {
     reduction_document_notice:documentNotice,
     importo_totale:euro.format((b.amountTotal || 0)/100),
   };
+  // Only operational details belong in the desk notification, including its subject.
+  if (kind === 'boxoffice') {
+    return {
+      ...params, oggetto_email:'Prenotazione confermata · '+b.showTitle,
+      email_heading:'Prenotazione confermata', show_title:b.showTitle,
+      email_intro:'Prenotazione registrata. I posti sono riservati.',
+      email_note:'', booking_status:'Confermata', metodo_pagamento:'', payment_method:'',
+      ticket_details:'', importo_totale:'', reduction_document_notice:'',
+      avviso_disdetta:'', oltre_limite_online:'',
+      email_cta_url:publicOrigin()?publicUrl('/botteghino/'):'', email_cta_label:'Apri il botteghino',
+    };
+  }
   if (b.source === 'admin_manual' && kind === 'customer') {
     const paid = b.status === 'manual_paid' || b.pagato === true;
     params.email_intro = b.status==='paid' ? 'Pagamento ricevuto online. I tuoi posti sono confermati.' : paid ? 'Pagamento ricevuto al botteghino. I tuoi posti sono confermati.' : 'I tuoi posti sono riservati. Pagherai in cassa.';

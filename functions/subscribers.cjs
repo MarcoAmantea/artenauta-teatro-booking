@@ -111,6 +111,37 @@ function membershipService(db,store,FieldValue){
       return {ok:true};
     });
   }
+  // One transaction per group. Existing bookings and other replicas are never moved.
+  async function assignBatch({showId,batch,expectedSeries,expectedDateMs}){
+    if(!Array.isArray(batch)||!batch.length||batch.length>100)M.fail('Gruppo di abbonati non valido.');
+    const refs=batch.map(row=>memberRef(row.id));
+    if(new Set(refs.map(ref=>ref.id)).size!==refs.length)M.fail('Abbonato duplicato.');
+    return store.mutate(showId,refs,room=>{
+      const show=room.show,group=series(show);
+      M.assertCurrentLayout(show,M.officialLayoutId);
+      if(M.millis(show.data)<=Date.now())M.fail('Data già trascorsa.');
+      if(group!==expectedSeries||M.millis(show.data)!==expectedDateMs)M.fail('Spettacolo modificato. Controlla la data e riprova.');
+      M.seatsForShow(show,batch.map(row=>row.seat));
+      let added=0,existing=0;
+      const skipped=[];
+      for(const [index,{id,seat,preferredSeat}] of batch.entries()){
+        const member=room.docs[index];
+        const skip=reason=>skipped.push({id,reason});
+        if(!member?.active){skip('Scheda sospesa o rimossa');continue;}
+        const assignments={...member.assignments};
+        if(assignments[showId]||Object.values(assignments).some(a=>a.series===group)){
+          existing++;
+          continue;
+        }
+        if((member.preferredSeat||'')!==preferredSeat){skip('Posto abituale modificato');continue;}
+        if(room.claims[seat]){skip('Posto non disponibile');continue;}
+        reserve(room,id,showId,seat,member,assignments);
+        room.set(refs[index],{assignments},{merge:true});
+        added++;
+      }
+      return {added,existing,skipped};
+    });
+  }
   async function remove({id,expectedSeats}){
     const ref=memberRef(id);
     return db.runTransaction(async tx=>{
@@ -138,6 +169,6 @@ function membershipService(db,store,FieldValue){
       return {released:rooms.length};
     });
   }
-  return {save,assign,seedSingle,remove};
+  return {save,assign,assignBatch,seedSingle,remove};
 }
 module.exports={membershipService,series};

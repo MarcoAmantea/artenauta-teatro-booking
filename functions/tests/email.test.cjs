@@ -67,3 +67,25 @@ test('paid Diana confirmations show the booking summary without a printable pass
   if(status==='manual_paid')assert.match(params.email_intro,/ricevuto al botteghino/);
  }
 });
+
+test('only the box office confirmation omits method, prices and discounts from subject and body',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../booking_admin_notification.html'),'utf8');
+ for(const paymentMethod of ['cash','online']){
+   const b={showTitle:'Prova',showDateTime:'2099-01-02T18:00:00Z',seats:['A1'],firstName:'Mario',lastName:'Rossi',
+     amountTotal:1300,paymentMethod,status:paymentMethod==='cash'?'manual_unpaid':'paid',beyondOnlineLimit:true,
+     seatPrices:{A1:{label:'Ridotto',amountCents:1300,category:'under25',topUpCents:200}}};
+   for(const kind of ['customer','company','boxoffice']){
+     const params=emailParams(b,'booking-1',kind,'test@example.com');
+     const text=params.oggetto_email+' '+renderConfirmation(params,kind==='customer'?undefined:source);
+     assert.match(text,/Mario Rossi/);
+     assert.match(text,/Fila A/);
+     if(kind==='boxoffice'){
+       assert.match(text,/Prenotazione confermata/);
+       assert.doesNotMatch(text,/pagamento|pagat|pagare|cassa|online|ridotto|13,00|2,00|€|\{\{/i);
+     }else{
+       assert.match(text,/13,00/);
+       assert.match(text,paymentMethod==='cash'?/Cassa/i:/Online/i);
+     }
+   }
+ }
+});

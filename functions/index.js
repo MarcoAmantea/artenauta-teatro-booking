@@ -84,7 +84,7 @@ exports.adminSaveShow=callable(async({id,data})=>{
   }
   if(patch.locandinaUrl!==undefined&&(typeof patch.locandinaUrl!=='string'||patch.locandinaUrl.length>650000||patch.locandinaUrl&&!/^(https:\/\/|data:image\/jpeg;base64,)/.test(patch.locandinaUrl)))M.fail('Locandina non valida');
   if(patch.eventoSpeciale!==undefined&&typeof patch.eventoSpeciale!=='boolean')M.fail('Categoria non valida');
-  if(patch.modalitaCassa!==undefined&&!['libera','conferma','solo-online'].includes(patch.modalitaCassa))M.fail('Modalità di prenotazione non valida.');
+  if(patch.modalitaCassa!==undefined&&!['libera','conferma','solo-online','solo-cassa'].includes(patch.modalitaCassa))M.fail('Modalità di prenotazione non valida.');
   if(patch.attivo!==undefined&&typeof patch.attivo!=='boolean')M.fail('Visibilità non valida');
   if(patch.data!==undefined){const date=new Date(patch.data);if(!Number.isFinite(+date))M.fail('Data non valida');patch.data=Timestamp.fromDate(date);}
   if(patch.prenotazioniChiuseAt)patch.prenotazioniChiuseAt=FieldValue.serverTimestamp();
@@ -400,6 +400,8 @@ exports.createCheckoutSession=callable(async input=>{
   const lockRef=ref('blocchiPosti',requestId),fingerprint=M.fingerprint(showId,requested,customer,choices);
   const expiresAt=Timestamp.fromMillis(Date.now()+60*60000),createdAt=Timestamp.now();
   const hold=await store.mutate(showId,[lockRef],ctx=>{
+    // Re-check the current payment mode even on retries of a pending session.
+    if(ctx.show.modalitaCassa==='solo-cassa')M.fail('Per questo spettacolo si paga solo in cassa. Ricarica la pagina per prenotare.');
     const old=ctx.docs[0];
     if(old){
       if(old.fingerprint!==fingerprint)M.fail('Richiesta già usata con dati diversi');
@@ -446,7 +448,7 @@ exports.createCashReservation=callable(async input=>{
     M.reservationAllowed(ctx.show);
     if(ctx.show.modalitaCassa==='solo-online')M.fail('Per questo spettacolo è richiesto il pagamento online.');
     const remaining=M.availability(showId,ctx.show,ctx.claims).onlineBookingRemaining;
-    const beyondOnlineLimit=remaining!==null && requested.length>remaining;
+    const beyondOnlineLimit=ctx.show.modalitaCassa!=='solo-cassa' && remaining!==null && requested.length>remaining;
     // assign() inside putBooking rejects occupied seats and active Stripe holds.
     putBooking(ctx,bookingRef,{
       ...customer,showId,seatMapKey:M.layoutId(ctx.show),showTitle:ctx.show.titolo,
@@ -576,7 +578,7 @@ exports.notifyBookingCancellation=onDocumentCreated({secrets:['BREVO_API_KEY'],d
 
 
 exports.adminSaveSubscriber=callable(data=>subscribers.save(data),true);
-exports.adminAssignSubscriber=callable(data=>subscribers.assign(data),true);
+exports.adminAssignSubscriber=callable(data=>data.batch!==undefined?subscribers.assignBatch(data):subscribers.assign(data),true);
 exports.adminRemoveSubscriber=callable(data=>subscribers.remove(data),true);
 
 const {onDocumentWritten}=require('firebase-functions/v2/firestore');

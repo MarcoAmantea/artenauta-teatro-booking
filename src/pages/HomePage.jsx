@@ -412,7 +412,7 @@ export default function HomePage() {
                                   ? "Concluso"
                                   : unavailable
                                     ? "Online chiuse"
-                                    : availability[replica.id]?.onlineBookingClosed ? "Pagamento in cassa" : ""}
+                                    : replica.modalitaCassa === 'solo-cassa' || availability[replica.id]?.onlineBookingClosed ? "Pagamento in cassa" : ""}
                               </small>
                             </span>
                             {!past && !unavailable && <span className="sa-replica-price"><small>Biglietto{hasReductions(replica) && ' da'}</small><strong>{price(minimumPrice(replica))}</strong></span>}

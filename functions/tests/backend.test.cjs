@@ -519,3 +519,56 @@ scenario('Diana after start: only staff can add, splitting a payment preserves p
   assert.deepEqual(changed.ticketCollectedSeats,{B1:true});
   assert.deepEqual(rows.find(b=>b.seats.includes('B3')).ticketCollectedSeats,{});
 });
+
+scenario('cash-only accepts web reservations with no online fee and rejects new and repeated checkouts',async()=>{
+  process.env.CHECKOUT_SUCCESS_URL='http://localhost/success';
+  process.env.CHECKOUT_CANCEL_URL='http://localhost/cancel';
+  const showId=await show();
+  await call('adminSaveShow',{id:showId,data:{modalitaCassa:'solo-cassa',onlineBookingLimit:0}});
+  const input={showId,seats:['A1'],customer:{firstName:'Test',lastName:'Local',phone:'39000000000',email:'guest@example.com'},requestId:crypto.randomUUID()};
+  await assert.rejects(call('createCheckoutSession',input,false),/solo in cassa/);
+  const lock=db.collection('blocchiPosti').doc(input.requestId);
+  assert.equal((await lock.get()).exists,false);
+  await lock.set({showId,status:'pending',seats:['A2']});
+  await assert.rejects(call('createCheckoutSession',input,false),/solo in cassa/);
+  await lock.delete();
+  const result=await call('createCashReservation',{...input,expectedTotalCents:1200},false);
+  const saved=(await db.collection('prenotazioni').doc(result.bookingId).get()).data();
+  assert.equal(saved.amountTotal,1200);
+  assert.equal(saved.beyondOnlineLimit,false);
+  assert.equal(saved.status,'manual_unpaid');
+});
+scenario('subscription batches preserve assigned replicas, locked seats and suspended profiles on retries',async()=>{
+  const title='Stagione '+crypto.randomUUID(),ids=[];
+  for(const date of ['2099-01-03','2099-01-04','2099-02-01']){
+    const id=crypto.randomUUID();
+    await call('adminSaveShow',{id,data:{titolo:date.includes('02-01')?title+' bis':title,data:date,prezzoBase:1200}});
+    ids.push(id);
+  }
+  const batch=[];
+  for(const seat of ['A1','A3','A5','A7']){
+    const id=crypto.randomUUID(),preferredSeat=seat==='A7'?'':seat;
+    await call('adminSaveSubscriber',{id,firstName:'Test',lastName:seat,preferredSeat,active:seat!=='A5'});
+    batch.push({id,preferredSeat,seat});
+  }
+  const request=async showId=>{
+    const data=(await db.collection('spettacoli').doc(showId).get()).data();
+    return {showId,batch,expectedSeries:require('../subscribers.cjs').series(data),expectedDateMs:require('../model.cjs').millis(data.data)};
+  };
+  const submit=async id=>call('adminAssignSubscriber',await request(id));
+  await assert.rejects(call('adminAssignSubscriber',await request(ids[0]),false),{code:'permission-denied'});
+  await assert.rejects(call('adminAssignSubscriber',{...await request(ids[0]),expectedDateMs:0}),/modificato/);
+  await call('adminSetSeatBlocked',{showId:ids[0],seat:'A3',blocked:true});
+  const first=await submit(ids[0]);
+  assert.equal(first.added,2);
+  assert.deepEqual(first.skipped.map(item=>item.id),[batch[1].id,batch[2].id]);
+  assert.equal((await submit(ids[0])).added,0);
+  assert.equal((await submit(ids[1])).added,1);
+  assert.equal((await submit(ids[2])).added,3);
+  const summary=async id=>(await db.collection('showAvailability').doc(id).get()).data();
+  assert.deepEqual((await summary(ids[0])).subscriberSeats.sort(),['A1','A7']);
+  assert.deepEqual((await summary(ids[0])).blockedSeats,['A3']);
+  assert.deepEqual((await summary(ids[1])).subscriberSeats,['A3']);
+  assert.deepEqual((await summary(ids[2])).subscriberSeats.sort(),['A1','A3','A7']);
+  for(const member of batch)await db.collection('subscribers').doc(member.id).update({active:false});
+});

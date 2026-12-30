@@ -188,7 +188,7 @@ export function EventTimeline({ shows, onSelect }) {
     try {
       if (draft.copy) {
         const source = draft.show, replica = { titolo: draft.title.trim(), data: date.toISOString(), prenotazioniChiuse: false, createdAt: new Date().toISOString() };
-        for (const key of ["seatMapKey", "prezzoBase", "prezzo", "price", "ticketPrice", "descrizione", "locandina", "locandinaUrl", "bannerUrl", "imageUrl", "luogo", "vipSeats", "attivo", "onlineBookingLimit"]) if (source[key] !== void 0) replica[key] = source[key];
+        for (const key of ["seatMapKey", "prezzoBase", "prezzo", "price", "ticketPrice", "descrizione", "locandina", "locandinaUrl", "bannerUrl", "imageUrl", "luogo", "vipSeats", "attivo", "modalitaCassa", "onlineBookingLimit"]) if (source[key] !== void 0) replica[key] = source[key];
         Object.assign(replica, {prezzoBase:priceCents,descrizione:draft.descrizione.trim(),regista:draft.regista.trim(),attori:draft.attori.trim()});
         await saveShow(null, replica);
       } else await saveShow(draft.show.id, { titolo: draft.title.trim(), data: date.toISOString(), prezzoBase:priceCents, descrizione:draft.descrizione.trim(), regista:draft.regista.trim(), attori:draft.attori.trim() });

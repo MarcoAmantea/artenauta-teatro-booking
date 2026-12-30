@@ -33,7 +33,7 @@
               <p style="margin:0 0 5px;color:#7a2c41;font-size:12px;font-weight:bold;text-transform:uppercase;letter-spacing:.6px;">Posti · {{seats_count}}</p>
               <p style="margin:0;font-size:18px;line-height:1.45;font-weight:bold;overflow-wrap:anywhere;word-break:break-word;white-space:pre-line;">{{seats}}</p>
               {{#ticket_details}}<p style="margin:8px 0 0;font-size:13px;line-height:1.5;overflow-wrap:anywhere;white-space:pre-line;">{{ticket_details}}</p>{{/ticket_details}}
-              <p style="margin:9px 0 0;font-size:14px;line-height:1.5;">{{metodo_pagamento}} · <strong>{{importo_totale}}</strong></p>
+              {{#importo_totale}}<p style="margin:9px 0 0;font-size:14px;line-height:1.5;">{{metodo_pagamento}} · <strong>{{importo_totale}}</strong></p>{{/importo_totale}}
             </td></tr>
           </table>
         </td></tr>
@@ -47,7 +47,7 @@
               <a href="{{email_cta_url}}" style="display:block;padding:14px 12px;color:#fff9f5;font-weight:bold;font-size:15px;line-height:1.4;text-decoration:none;">{{email_cta_label}}</a>
             </td></tr>
           </table>{{/email_cta_url}}
-          <p style="margin:9px 0 0;color:#62414c;font-size:13px;line-height:1.5;">{{email_note}}</p>
+          {{#email_note}}<p style="margin:9px 0 0;color:#62414c;font-size:13px;line-height:1.5;">{{email_note}}</p>{{/email_note}}
         </td></tr>
         <tr><td class="pad" bgcolor="#f4e9e7" style="padding:15px 26px;font-size:12px;line-height:1.55;color:#573944;overflow-wrap:anywhere;word-break:break-word;">
           <p style="margin:0 0 5px;">Codice prenotazione <strong>{{booking_id}}</strong></p>
