@@ -10,6 +10,7 @@ import {needsPaymentCheck} from '../lib/adminCalendar';
 import './archive.css';
 import {useAdminCalendar} from '../lib/useUpcomingShows';
 import SimpleEventTimeline from '../components/SimpleEventTimeline';
+import PublicBookingControls from '../components/PublicBookingControls';
 import AdminSaveModal from '../components/AdminSaveModal';
 import {isAuditorium} from '../lib/venues.mjs';
 import '../admin-simple.css';
@@ -27,8 +28,6 @@ import {
   CreditCard,
   Download,
   FileText,
-  Lock,
-  LockOpen,
   Search,
   Trash2,
   UserPlus2,
@@ -456,24 +455,9 @@ function AdminWorkspace() {
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [paymentsStatusFilter, setPaymentsStatusFilter] = useState("all");
-  const [reopenModal, setReopenModal] = useState(false);
-  const [reopenPassword, setReopenPassword] = useState("");
-  const [reopenError, setReopenError] = useState("");
   const [seatBookingModal, setSeatBookingModal] = useState(null);
   const [removeBookingModal, setRemoveBookingModal] = useState(null);
   const [removingBooking, setRemovingBooking] = useState(false);
-  useEffect(() => {
-    if (!reopenModal) return;
-    const previous=document.activeElement;
-    const dialogs=document.querySelectorAll('[data-admin-dialog]');
-    const dialog=dialogs[dialogs.length-1];
-    if(!dialog)return;
-    const focusable=()=>[...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select, textarea, [tabindex="0"]')].filter(el=>el.getClientRects().length);
-    focusable()[0]?.focus();
-    const keydown=e=>{if(e.key==='Escape')setReopenModal(false);if(e.key==='Tab'){const items=focusable(),first=items[0],last=items.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};
-    dialog.addEventListener('keydown',keydown);
-    return()=>{dialog.removeEventListener('keydown',keydown);previous?.focus?.({preventScroll:true});};
-  }, [reopenModal]);
   const [onlineLimitDraft, setOnlineLimitDraft] = useState('');
   const [savingOnlineLimit, setSavingOnlineLimit] = useState(false);
 
@@ -1041,53 +1025,6 @@ const paymentsCollectionLabel = useMemo(() => {
     }
   }
 
-  async function handleCloseBookings() {
-    if (!selectedShow) return;
-
-    try {
-      await saveShow(selectedShow.id, {
-        prenotazioniChiuse: true,
-        prenotazioniChiuseAt: new Date().toISOString(),
-      });
-      setMessage("Prenotazioni chiuse.");
-    } catch (error) {
-      console.error("Operazione amministrativa non riuscita", error?.code);
-      setMessage("Chiusura non riuscita. Controlla la connessione e riprova.");
-    }
-  }
-
-  async function confirmReopen() {
-    try { await reauthenticate(reopenPassword); } catch {
-      setReopenPassword("");
-      setReopenError("Inserisci la password del tuo account amministratore.");
-      return;
-    }
-
-    if (!selectedShow) return;
-
-    try {
-      await saveShow(selectedShow.id, {
-        prenotazioniChiuse: false,
-      });
-      setMessage("Prenotazioni riaperte.");
-      setReopenModal(false);
-      setReopenPassword("");
-      setReopenError("");
-    } catch (error) {
-      console.error("Operazione amministrativa non riuscita", error?.code);
-      setMessage("Errore riapertura.");
-    }
-  }
-
-  function handleToggleShowBookings() {
-    if (!selectedShow) return;
-    if (selectedShow.prenotazioniChiuse) {
-      setReopenModal(true);
-      return;
-    }
-    handleCloseBookings();
-  }
-
   function handleExportSpettatoriPDF() {
     if (!selectedShow) {
       setMessage("Seleziona prima uno spettacolo.");
@@ -1261,7 +1198,7 @@ const paymentsCollectionLabel = useMemo(() => {
                 </select>
               </label>
               {selectedShow && <span className="at-status" data-status={inArchive || showClosed ? 'closed' : 'live'}>
-                {inArchive?'Concluso':started?'Solo botteghino fino alle 24':showClosed?'Vendite online chiuse':'Vendite online aperte'}
+                {inArchive?'Concluso':started?'Solo botteghino fino alle 24':selectedShow.attivo===false?'Non pubblicato':showClosed?'Prenotazioni sospese':'Prenotazioni aperte'}
               </span>}
             </div>
             {activeTab==='overview' && selectedShow && <div className="at-actions">
@@ -1319,26 +1256,11 @@ const paymentsCollectionLabel = useMemo(() => {
       {activeTab === 'settings' && <><SiteSettingsPanel /><BoxOfficeAccess /></>}
       {activeTab === 'database' && <SpectatorDatabase company="Artenauta Teatro"/>}
           {(activeTab === 'documents' || (inArchive && archiveView==='summary')) && selectedShow && <section className="sa-panel ma-document-center"><h2>Scarica PDF</h2><div><button onClick={handleExportSpettatoriPDF} disabled={!receiptsReady}><FileText size={24}/><strong>Elenco spettatori</strong></button><button onClick={handleExportPiantinaPDF} disabled={!dataLoaded.bookings}><Download size={24}/><strong>Piantina della sala</strong></button></div></section>}
-      {activeTab === 'events' && <>{selectedShow&&<details className="at-fold" key={selectedShow.id}>
-        <summary>Gestisci prenotazioni dal sito <ChevronDown size={18}/></summary>
-        <section className="sa-panel sa-online-policy"><div className="mt-4 flex items-start justify-between gap-3">
-
-
-                  <button
-                    type="button"
-                    disabled={started || selectedShow.attivo===false} onClick={handleToggleShowBookings}
-                    className={`inline-flex shrink-0 items-center gap-2 rounded-2xl px-3 py-2 text-[11px] font-black uppercase tracking-[0.12em] ${
-                      showClosed
-                        ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                        : "border border-red-200 bg-red-50 text-red-700"
-                    }`}
-                  >
-                    {showClosed ? <LockOpen className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                    {started ? "Spettacolo iniziato · prenotazioni chiuse" : showClosed ? "Riapri prenotazioni dal sito" : "Chiudi prenotazioni dal sito"}
-                  </button>
-                </div>
-
-                {selectedShow.modalitaCassa==='solo-cassa' ? <p>Pagamento solo in cassa</p> :
+      {activeTab === 'events' && <>
+        <PublicBookingControls shows={futureShows} now={now} connected={connection==='live'} reauthenticate={reauthenticate}/>
+        {selectedShow && selectedShow.modalitaCassa !== 'solo-cassa' && <details className="at-fold" key={selectedShow.id}>
+        <summary>Limite pagamenti online per questa data <ChevronDown size={18}/></summary>
+        <section className="sa-panel sa-online-policy">
                 <div className="mt-4 rounded-[20px] border border-neutral-200 bg-white p-3">
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
                     <div>
@@ -1373,8 +1295,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     <MiniStat label="Pagati online" value={String(onlinePaidBookingsCount)} />
                     <MiniStat label="Posti online rimasti" value={onlineBookingRemaining === null ? '∞' : String(onlineBookingRemaining)} />
                   </div>
-                </div>}
-
+                </div>
         </section></details>}
         <SimpleEventTimeline key={adminVenue} venueId={adminVenue} shows={futureShows} onSelect={id=>{setSelectedShowId(id);navigate('map');}}/>
       </>}
@@ -1514,7 +1435,7 @@ const paymentsCollectionLabel = useMemo(() => {
                     Accredito
                   </label>
 
-                  {showClosed && <p role="status">Vendite online chiuse. Puoi prenotare al botteghino.</p>}
+                  {showClosed && <p role="status">Prenotazioni dal sito chiuse. Puoi aggiungere spettatori e abbonati dal pannello.</p>}
 
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -1870,58 +1791,6 @@ const paymentsCollectionLabel = useMemo(() => {
               </div>
             </div>
           </BookingDialog>
-        ) : null}
-        {reopenModal ? (
-          <div data-admin-dialog role="dialog" aria-modal="true" aria-label="Riapri prenotazioni" className="fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4">
-            <div className="w-full max-w-sm rounded-t-[30px] border border-yellow-300/30 bg-[linear-gradient(180deg,#fff7dc_0%,#ffffff_100%)] p-4 text-black shadow-[0_0_60px_rgba(0,0,0,0.45)] sm:rounded-[30px] sm:p-6">
-              <div className="mb-4 text-center">
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-red-500 text-3xl shadow-lg">
-                  🔐
-                </div>
-                <h2 className="text-2xl font-black text-red-700">Riapri prenotazioni</h2>
-                <p className="mt-2 text-sm text-zinc-700">
-                  Inserisci la password per riaprire <strong>{selectedShow?.titolo}</strong>.
-                </p>
-              </div>
-
-              <label className="sa-field"><span>Inserisci password</span><input aria-label="Inserisci password"
-                type="password"
-                value={reopenPassword}
-                onChange={(e) => {
-                  setReopenPassword(e.target.value);
-                  setReopenError("");
-                }}
-                placeholder="Inserisci password"
-                className="w-full rounded-2xl border border-zinc-300 bg-white px-4 py-3 text-base text-black outline-none focus:border-red-500"
-              /></label>
-
-              {reopenError ? (
-                <p className="mt-2 text-sm font-semibold text-red-600">{reopenError}</p>
-              ) : null}
-
-              <div className="mt-5 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setReopenModal(false);
-                    setReopenPassword("");
-                    setReopenError("");
-                  }}
-                  className="flex-1 rounded-full bg-zinc-300 px-4 py-3 font-bold text-black"
-                >
-                  Annulla
-                </button>
-
-                <button
-                  type="button"
-                  onClick={confirmReopen}
-                  className="flex-1 rounded-full bg-gradient-to-r from-red-600 to-orange-500 px-4 py-3 font-bold text-neutral-950 shadow-lg"
-                >
-                  Conferma
-                </button>
-              </div>
-            </div>
-          </div>
         ) : null}
       </div>
       </div>

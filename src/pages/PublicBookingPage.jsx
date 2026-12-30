@@ -156,14 +156,6 @@ export default function PublicBookingPage({ soundtrack }) {
     };
   }, [selectedShowId]);
 
-  useEffect(() => {
-    setSelectedSeats([]);
-    setTariffs({});
-    setPaymentMethod('');
-    setSelectionMode('');
-    setSeatCount(1);
-    setMessage('');
-  }, [selectedShowId]);
 
   const selectedShow = useMemo(() => shows.find((item) => item.id === selectedShowId) || null, [shows, selectedShowId]);
   const seatMapKey = getSeatMapKey(selectedShow);
@@ -211,7 +203,7 @@ export default function PublicBookingPage({ soundtrack }) {
   const payingOnline=paymentMethod==='online' && !paymentBlocked;
   const totalLabel=payingOnline?'Totale online':paymentMethod==='cash'?'Totale in cassa':'Totale biglietti';
   const displayTotal=formatMoney((payingOnline?onlineTotalCents:ticketTotalCents)/100);
-  const whatsappLink = useMemo(() => getWhatsAppLink(selectedShow), [selectedShow]);
+  const whatsappLink = useMemo(() => selectedShow?.prenotazioniChiuse ? null : getWhatsAppLink(selectedShow), [selectedShow]);
   const venueName = isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow?.luogo || 'Teatro Comunale Diana';
   const seoTitle = selectedShow?.titolo
     ? `${selectedShow.titolo} - Biglietti | ${venueName}`
@@ -240,6 +232,15 @@ export default function PublicBookingPage({ soundtrack }) {
   const maxSeats = freeCount;
   const maxRecommendedSeats = allSeats.filter(id => !isAccessibleSeat(id) && !unavailableSeats.has(id)).length;
   useEffect(() => { setSelectedSeats([]); checkoutAttempt.current = null; }, [seatMapKey]);
+  useEffect(() => {
+    setSelectedSeats([]);
+    setTariffs({});
+    setPaymentMethod('');
+    setSelectionMode('');
+    setSeatCount(1);
+    setMessage('');
+    if (bookingClosed) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [selectedShowId, bookingClosed]);
   useEffect(() => {
     if (selectionMode === 'best') {
       setSelectedSeats(availabilityReady && !bookingClosed && seatCount <= maxRecommendedSeats ? bestChoice.seats : []);
@@ -454,7 +455,7 @@ export default function PublicBookingPage({ soundtrack }) {
     <div className="booking-page mx-auto w-full max-w-5xl px-3 pt-2 sm:px-4 sm:pb-8 lg:px-5">
       <section className="booking-layout py-1 sm:py-2">
         <header className="booking-hero sa-booking-heading">
-          <div className="sa-booking-topline"><span>Scegli i posti</span><div className="ar-booking-actions"><div className="ar-booking-music"><MusicControl soundtrack={soundtrack} /></div><button type="button" onClick={() => navigate('/home')} aria-label="Chiudi prenotazione"><X size={21} /></button></div></div>
+          <div className="sa-booking-topline"><span>{bookingClosed ? 'Spettacolo' : 'Scegli i posti'}</span><div className="ar-booking-actions"><div className="ar-booking-music"><MusicControl soundtrack={soundtrack} /></div><button type="button" onClick={() => navigate('/home')} aria-label="Chiudi prenotazione"><X size={21} /></button></div></div>
           <h1>{selectedShow.titolo}</h1>
           <p className="sa-booking-venue"><MapPin size={16} aria-hidden="true" />{isAuditorium(selectedShow) ? 'Teatro Comunale Diana' : selectedShow.luogo || 'Teatro Comunale Diana'}</p>
           <div className="sa-booking-session"><strong><CalendarDays size={16} aria-hidden="true" />{formatDateTimeLabel(selectedShow.data)}</strong><button type="button" onClick={() => {
@@ -468,8 +469,8 @@ export default function PublicBookingPage({ soundtrack }) {
           <div className="mb-4 rounded-[22px] border border-amber-200 bg-amber-50 px-4 py-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-700">Prenotazioni online chiuse</div>
-                <p className="mt-1 text-sm font-semibold text-amber-900">{started?'Lo spettacolo è iniziato. Per assistenza rivolgiti al botteghino.':cashAllowed && whatsappLink ? 'Prenotazione disponibile su WhatsApp con pagamento al botteghino.' : 'Per informazioni sulla disponibilità contatta il teatro.'}</p>
+                <div className="text-[11px] font-black uppercase tracking-[0.18em] text-amber-700" role="status">{!started && selectedShow.prenotazioniChiuse ? 'Prenotazioni temporaneamente sospese' : 'Prenotazioni online chiuse'}</div>
+                <p className="mt-1 text-sm font-semibold text-amber-900">{started?'Lo spettacolo è iniziato. Per assistenza rivolgiti al botteghino.':selectedShow.prenotazioniChiuse ? 'Riprova più tardi o scegli un’altra data.' : cashAllowed && whatsappLink ? 'Prenotazione disponibile su WhatsApp con pagamento al botteghino.' : 'Per informazioni sulla disponibilità contatta il teatro.'}</p>
               </div>
 
               {!started && cashAllowed && whatsappLink ? (
@@ -485,8 +486,7 @@ export default function PublicBookingPage({ soundtrack }) {
               ) : null}
             </div>
           </div>
-        ) : null}
-
+        ) : <>
         <section ref={choiceRef} className="sa-seat-choice" aria-labelledby="seat-choice-title">
           <h2 id="seat-choice-title">Come vuoi scegliere i posti?</h2>
           <div className="sa-choice-options" role="group" aria-label="Modalità di scelta dei posti">
@@ -518,7 +518,7 @@ export default function PublicBookingPage({ soundtrack }) {
               key={seatMapKey}
               map={seatMap}
               selectedSeats={effectiveSelectedSeats}
-              reservedSeats={bookingClosed && !hasOfficialSeatMap(selectedShow) ? new Set() : reservedSeats}
+              reservedSeats={reservedSeats}
               subscriberSeats={hasOfficialSeatMap(selectedShow) ? subscriberSeats : new Set()}
               lockedSeats={hasOfficialSeatMap(selectedShow) ? lockedSeats : new Set()}
               onToggle={bookingClosed || !availabilityReady ? () => null : toggleSeat}
@@ -626,7 +626,6 @@ export default function PublicBookingPage({ soundtrack }) {
           </form>
         </section>
 
-        {!bookingClosed ? (
           <div className="booking-dock fixed inset-x-0 bottom-0 z-40 border-t border-neutral-200 bg-white/95 px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-3 shadow-[0_-12px_30px_rgba(0,0,0,0.10)] backdrop-blur">
             <div className="mx-auto w-full max-w-5xl">
               {selectionMode === 'best' && effectiveSelectedSeats.length > 1 && !bestChoice.adjacent && <p className="sa-dock-warning"><AlertTriangle size={16} aria-hidden="true" />Alcuni posti non sono vicini tra loro</p>}
@@ -647,7 +646,7 @@ export default function PublicBookingPage({ soundtrack }) {
 
             </div>
           </div>
-        ) : null}
+        </>}
       </section>
     </div>
     </>

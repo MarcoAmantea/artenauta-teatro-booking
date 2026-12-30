@@ -52,7 +52,10 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
     reduced=Math.min(...tariffeRidotte.map(rate=>rate.priceCents));
    }
   }catch(e){setError(e.message);return;}
-  const title=draft.title.trim();const limit=draft.limit===''?null:Number(draft.limit);if(limit!==null&&(!Number.isInteger(limit)||limit<0)){setError('Inserisci un limite intero non negativo.');return;}setBusy(true);setFeedback({phase:'pending',title:'Prepariamo la scena…',detail:title});try{const data={titolo:title,data:new Date(draft.date).toISOString(),prezzoBase:cents,riduzioniAttive:draft.reductions,prezzoRidotto:reduced,tariffeRidotte,integrazioneRidotti:draft.reductions&&draft.reductionTopUp,modalitaCassa:draft.cashMode,descrizione:draft.description.trim(),regista:draft.director.trim(),attori:draft.actors.trim(),locandinaUrl:draft.poster,attivo:draft.active,onlineBookingLimit:limit,prenotazioniChiuse:draft.closed,eventoSpeciale:draft.special};for(const key of ['luogo','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono'])if(draft.source[key]!==undefined)data[key]=draft.source[key];if(draft.useOfficialMap)data.seatMapKey=officialSeatMapKey;if(!draft.id&&draft.reserveSubscribers)data.reserveSubscribers=true;const patch=changedReplicaFields(data,draft.initial);const targets=draft.replicaScope==='all'?draft.replicas.filter(s=>+date(s.data)>Date.now()):[];const operations=[{id:draft.id,data},...targets.filter(()=>Object.keys(patch).length).map(s=>({id:s.id,data:patch}))];let saved=0;for(const operation of operations){try{await saveShow(operation.id,operation.data);saved++;}catch(e){throw new Error(saved+' di '+operations.length+' date salvate. '+(e.message||'Errore di connessione.')+' Riprova per completare il salvataggio.');}}setDraft(null);setFeedback({phase:'success',title:'Modifiche salvate!',detail:saved>1?saved+' repliche aggiornate. Ogni data mantiene il proprio orario.':title});}catch(e){setFeedback({phase:'error',title:'Salvataggio non riuscito',detail:e.message||'Riprova tra poco.'});}finally{setBusy(false);}}
+  const title=draft.title.trim();const limit=draft.limit===''?null:Number(draft.limit);if(limit!==null&&(!Number.isInteger(limit)||limit<0)){setError('Inserisci un limite intero non negativo.');return;}setBusy(true);setFeedback({phase:'pending',title:'Prepariamo la scena…',detail:title});try{const data={titolo:title,data:new Date(draft.date).toISOString(),prezzoBase:cents,riduzioniAttive:draft.reductions,prezzoRidotto:reduced,tariffeRidotte,integrazioneRidotti:draft.reductions&&draft.reductionTopUp,modalitaCassa:draft.cashMode,descrizione:draft.description.trim(),regista:draft.director.trim(),attori:draft.actors.trim(),locandinaUrl:draft.poster,attivo:draft.active,onlineBookingLimit:limit,prenotazioniChiuse:draft.closed,eventoSpeciale:draft.special};for(const key of ['luogo','whatsappNumber','telefonoWhatsapp','whatsapp','phone','telefono'])if(draft.source[key]!==undefined)data[key]=draft.source[key];if(draft.useOfficialMap)data.seatMapKey=officialSeatMapKey;if(!draft.id&&draft.reserveSubscribers)data.reserveSubscribers=true;const patch=changedReplicaFields(data,draft.initial);
+  // An open editor must never overwrite a suspension made from the calendar.
+  if(draft.id){delete data.prenotazioniChiuse;delete patch.prenotazioniChiuse;}
+  const targets=draft.replicaScope==='all'?draft.replicas.filter(s=>+date(s.data)>Date.now()):[];const operations=[{id:draft.id,data},...targets.filter(()=>Object.keys(patch).length).map(s=>({id:s.id,data:patch}))];let saved=0;for(const operation of operations){try{await saveShow(operation.id,operation.data);saved++;}catch(e){throw new Error(saved+' di '+operations.length+' date salvate. '+(e.message||'Errore di connessione.')+' Riprova per completare il salvataggio.');}}setDraft(null);setFeedback({phase:'success',title:'Modifiche salvate!',detail:saved>1?saved+' repliche aggiornate. Ogni data mantiene il proprio orario.':title});}catch(e){setFeedback({phase:'error',title:'Salvataggio non riuscito',detail:e.message||'Riprova tra poco.'});}finally{setBusy(false);}}
  async function remove(){if(!deleting||busy)return;setBusy(true);setFeedback({phase:'pending',title:'Eliminazione in corso…',detail:deleting.titolo});try{await invoke('adminDeleteShow',{id:deleting.id});setFeedback({phase:'success',title:'Spettacolo eliminato',detail:deleting.titolo});setDeleting(null);}catch(e){setFeedback({phase:'error',title:'Spettacolo non eliminato',detail:e.message});}finally{setBusy(false);}}
  const previousDates=shows.filter(show=>show.seatMapKey!==officialSeatMapKey);
  function confirmOfficialMap(){
@@ -187,10 +190,10 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
         <input type="number" min="0" step="1" value={draft.limit} placeholder="Nessun limite"
          onChange={event => setDraft({ ...draft, limit: event.target.value })} />
        </label>}
-       <label className="sa-check-line">
+       {!draft.id && <label className="sa-check-line">
         <input type="checkbox" checked={draft.closed} onChange={event => setDraft({ ...draft, closed: event.target.checked })} />
-        Chiudi le prenotazioni dal sito
-       </label>
+        Sospendi le prenotazioni dal sito
+       </label>}
        <label className="sa-check-line">
         <input type="checkbox" checked={draft.active} onChange={event => setDraft({ ...draft, active: event.target.checked })} />
         Mostra nella programmazione pubblica
@@ -292,7 +295,7 @@ export default function SimpleEventTimeline({shows,onSelect,venueId}){
        <CalendarDays size={20} aria-hidden="true" />
        <span>
         <strong>{show.titolo}</strong>
-        <small>{date(show.data).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Rome'})} · {show.prenotazioniChiuse ? 'Prenotazioni chiuse' : show.modalitaCassa==='solo-cassa' ? 'Solo in cassa' : show.modalitaCassa==='solo-online' ? 'Solo online' : 'Online e in cassa'}</small>
+        <small>{date(show.data).toLocaleString('it-IT',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Rome'})} · {show.prenotazioniChiuse ? 'Prenotazioni sospese' : show.modalitaCassa==='solo-cassa' ? 'Solo in cassa' : show.modalitaCassa==='solo-online' ? 'Solo online' : 'Online e in cassa'}</small>
        </span>
       </div>
       <div className="sa-show-row-actions">

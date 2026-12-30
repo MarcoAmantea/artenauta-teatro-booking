@@ -146,6 +146,35 @@ scenario('backend: online closure blocks spectators but allows admin booking for
  }
 });
 
+scenario('public suspension: partial updates preserve bookings and allow staff to add subscribers and guests',async()=>{
+  process.env.CHECKOUT_SUCCESS_URL='http://localhost/success';
+  process.env.CHECKOUT_CANCEL_URL='http://localhost/cancel';
+  const [first,second]=[crypto.randomUUID(),crypto.randomUUID()];
+  const state=async id=>(await db.collection('spettacoli').doc(id).get()).data();
+  const suspend=(id,closed)=>call('adminSaveShow',{id,data:{prenotazioniChiuse:closed,prenotazioniChiuseAt:closed?new Date().toISOString():null}});
+  for(const id of [first,second])await call('adminSaveShow',{id,data:{titolo:'Prova '+id,data:'2099-01-02',prezzoBase:1200,prenotazioniChiuse:false}});
+  const guest=seat=>call('adminAddBooking',{id:crypto.randomUUID(),data:{showId:first,seats:[seat],status:'manual_unpaid'}});
+  await guest('A1');
+  await suspend(first,true);
+  assert.equal((await state(second)).prenotazioniChiuse,false);
+  await suspend(second,true);
+  const input={showId:first,seats:['A3'],requestId:crypto.randomUUID(),customer:{firstName:'Test',lastName:'Fixture',email:'test@example.com',phone:'000'}};
+  for(const name of ['createCashReservation','createCheckoutSession'])await assert.rejects(call(name,input,false),/chiuse/);
+  const profile={id:crypto.randomUUID(),firstName:'Anna',lastName:'Test',active:true,preferredSeat:'A5'};
+  await call('adminSaveSubscriber',profile);
+  try{
+    await call('adminAssignSubscriber',{id:profile.id,showId:first,seat:'A5'});
+    await guest('A2');
+    await suspend(first,false);
+    assert.equal((await state(first)).prenotazioniChiuseAt,null);
+    assert.equal((await state(second)).prenotazioniChiuse,true);
+    await call('createCashReservation',input,false);
+    const availability=(await db.collection('showAvailability').doc(first).get()).data();
+    assert.deepEqual(availability.subscriberSeats,['A5']);
+    for(const seat of ['A1','A2','A3'])assert.ok(availability.reservedSeats.includes(seat));
+  }finally{await call('adminSaveSubscriber',{...profile,active:false});}
+});
+
 scenario('backend: admin payment email pricing distinguishes online and cash without double discounts',async()=>{
  const showId=await show();
  for(const [status,seats,amount,method] of [['paid',['A1','A2'],2500,'online'],['manual_paid',['A3','A4'],2400,'cash'],['manual_unpaid',['A5','A6'],2400,'cash']]){

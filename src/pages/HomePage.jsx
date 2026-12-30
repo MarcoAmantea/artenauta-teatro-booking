@@ -43,19 +43,6 @@ const price = (v) =>
 const route = (s) => `/prenota?show=${encodeURIComponent(s.id)}`;
 const groupAnchor = (s) =>
   `spettacolo-${encodeURIComponent(titleKey(s) || s.id)}`;
-function whatsapp(s) {
-  let p = String(
-    s.whatsappNumber ||
-      s.telefonoWhatsapp ||
-      s.whatsapp ||
-      s.phone ||
-      s.telefono ||
-      "",
-  ).replace(/\D/g, "");
-  if (!p) return "";
-  if (!p.startsWith("39")) p = `39${p}`;
-  return `https://wa.me/${p}?text=${encodeURIComponent(`Ciao, vorrei prenotare per ${s.titolo} il ${date(s.data)} alle ${hour(s.data)} con pagamento al botteghino.`)}`;
-}
 function Poster(props) {
   return <PosterImage key={props.src || 'missing'} {...props} />;
 }
@@ -282,7 +269,7 @@ export default function HomePage() {
                   </Link>
                 ) : (
                   <span className="sa-closed-label">
-                    Prenotazioni online chiuse per questa data
+                    {featured.prenotazioniChiuse ? 'Prenotazioni temporaneamente sospese' : 'Prenotazioni online chiuse per questa data'}
                   </span>
                 )}
                 <button type="button" className="sa-show-details-button" onClick={() => openDetails(featured)} aria-haspopup="dialog">Dettagli <ArrowUpRight size={16} /></button>
@@ -399,7 +386,6 @@ export default function HomePage() {
                       {group.dates.map((replica) => {
                         const past = time(replica.data) < now;
                         const unavailable = closed(replica);
-                        const wa = replica.modalitaCassa === 'solo-online' ? null : whatsapp(replica);
                         const content = (
                           <>
                             <span className="sa-replica-day">
@@ -411,7 +397,7 @@ export default function HomePage() {
                                 {past
                                   ? "Concluso"
                                   : unavailable
-                                    ? "Online chiuse"
+                                    ? (replica.prenotazioniChiuse ? "Prenotazioni sospese" : "Online chiuse")
                                     : replica.modalitaCassa === 'solo-cassa' || availability[replica.id]?.onlineBookingClosed ? "Pagamento in cassa" : ""}
                               </small>
                             </span>
@@ -437,16 +423,6 @@ export default function HomePage() {
                               >
                                 {content}
                               </div>
-                            )}
-                            {!past && unavailable && wa && (
-                              <a
-                                className="sa-whatsapp-replica"
-                                href={wa}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                Prenota questa data su WhatsApp ↗
-                              </a>
                             )}
                           </div>
                         );

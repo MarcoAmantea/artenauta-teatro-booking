@@ -1,4 +1,4 @@
-const MAINTENANCE = true;
+const MAINTENANCE = false;
 const previewDigest = '506ddca4bb8f9cd2a405483a5f6841083588d95db62f2d2dae34fab8f83cbc71';
 const cookieName = '__Host-artenauta-staff';
 const markerName = 'artenauta_preview';
