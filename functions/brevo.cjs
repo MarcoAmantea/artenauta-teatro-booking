@@ -1,6 +1,7 @@
 'use strict';
 
 const { readFileSync } = require('node:fs');
+const { companyContactEmail } = require('./brand.cjs');
 const { join } = require('node:path');
 
 const template = readFileSync(join(__dirname, 'booking_user_confirmation.html'), 'utf8');
@@ -25,6 +26,7 @@ async function sendEmail(params, source) {
     signal: AbortSignal.timeout(15000),
     body: JSON.stringify({
       sender: { name: 'Artenauta Teatro', email: sender },
+      replyTo: { name: 'Artenauta Teatro', email: companyContactEmail },
       to: [{ email: params.to_email }],
       subject: params.oggetto_email,
       htmlContent: renderConfirmation(params, source)

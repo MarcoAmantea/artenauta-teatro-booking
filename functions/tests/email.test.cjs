@@ -23,7 +23,12 @@ test('booking sends three independent emails and only retries the failed recipie
  try {
    await run();
    assert.deepEqual(calls.map(x=>x.to[0].email).sort(),[configured.companyEmail,configured.boxOfficeEmail,booking.email].sort());
-   for (const {htmlContent} of calls) {
+   for (const {htmlContent,replyTo,sender} of calls) {
+     assert.equal(sender.email,'sender@example.com');
+     assert.deepEqual(replyTo,{name:'Artenauta Teatro',email:'infoartenautateatro@gmail.com'});
+     assert.deepEqual(htmlContent.match(/mailto:[^"]+/g),['mailto:infoartenautateatro@gmail.com']);
+     assert.match(htmlContent,/Scrivi ad Artenauta/);
+     assert.doesNotMatch(htmlContent,/teatrocomunalediananocera@gmail\.com/i);
      assert.ok(htmlContent.includes('src="https://diana.example/logo-compagnia.png"'));
      assert.match(htmlContent,/alt="Artenauta Teatro"/);
      assert.match(htmlContent,/Teatro Comunale Diana/);
@@ -41,6 +46,26 @@ test('booking sends three independent emails and only retries the failed recipie
    for(const key of ['ENABLE_EMAILS','BREVO_API_KEY','BREVO_SENDER_EMAIL','PUBLIC_SITE_ORIGIN']) if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];
  }
 });
+test('attendance and cancellation messages use Artenauta for replies and contact links',async t=>{
+ const {sendAttendanceEmail}=require('../attendance.cjs');
+ const {cancellationParams}=require('../cancellation-email.cjs');
+ const {sendAdminEmail}=require('../brevo.cjs');
+ const payloads=[];
+ const config={ENABLE_EMAILS:'true',BREVO_API_KEY:'fixture',BREVO_SENDER_EMAIL:'sender@example.com'};
+ const prior={...process.env};
+ t.after(()=>{for(const key of Object.keys(config))if(prior[key]===undefined)delete process.env[key];else process.env[key]=prior[key];});
+ Object.assign(process.env,config);
+ t.mock.method(global,'fetch',async(url,options)=>{payloads.push(JSON.parse(options.body));return {ok:true};});
+ const booking={showTitle:'Prova',showDateTime:'2099-01-05T19:00:00Z',seats:['A1'],paymentMethod:'cash',status:'manual_unpaid',email:'guest@example.com'};
+ await sendAttendanceEmail(booking,'test','https://example.com/confirm',Date.now()+3600000);
+ await sendAdminEmail(cancellationParams({booking,bookingId:'test'},'private@example.com'));
+ assert.deepEqual(payloads.map(p=>p.to[0].email),['guest@example.com','private@example.com']);
+ for(const payload of payloads){
+   assert.equal(payload.replyTo.email,'infoartenautateatro@gmail.com');
+   assert.deepEqual(payload.htmlContent.match(/mailto:[^"]+/g),['mailto:infoartenautateatro@gmail.com']);
+ }
+});
+
 test('settings validate generated images and distinct email addresses',()=>{
  const settings={poster:'data:image/jpeg;base64,ABC=',companyEmail:'company@example.com',boxOfficeEmail:'diana@example.com'};
  assert.deepEqual(validateSettings(settings),settings);

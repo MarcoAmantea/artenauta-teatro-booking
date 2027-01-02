@@ -1,6 +1,6 @@
 'use strict';
 const defaults = Object.freeze({
-  companyEmail: 'infoartenautateatro@gmail.com',
+  companyEmail: require('./brand.cjs').companyContactEmail,
   boxOfficeEmail: 'teatrocomunalediananocera@gmail.com',
 });
 const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
